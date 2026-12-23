@@ -1,0 +1,107 @@
+# ASCII tree wallpaper
+
+An animated golden tree made of text characters, for Hyprland with the
+[illogical-impulse](https://github.com/end-4/dots-hyprland) Quickshell desktop.
+
+![The tree through a day and the four seasons, with birds shaped like music notes](preview.gif)
+
+- The sun and moon follow the local time, with the real moon phase
+- Volumetric light: rays pass through the crown and the branches cast shadows
+- Clouds, rain, snow, fog, hail and lightning follow the local weather
+- Leaves change colour a little every day: white in winter, green in summer, gold in autumn
+- The tree and ground shift slowly against the sky as the moon crosses it
+- Wind follows the local forecast, with random gusts. From about 16 km/h the hanging
+  leaves blow sideways, the crown leans and loose leaves stream away (`meadow` only)
+- While music plays, birds shaped like music notes fly by and flap to the beat, and the
+  leaves take on the colour of the album art
+- Optional: bar, borders and keyboard follow the colour of the leaves or the album
+- Four scenes: `meadow`, `lake`, `giant`, `island`
+- Draws at 20 fps, or 10 fps when every visible workspace has a window open
+
+## Install
+
+The patches were made against my own copy of illogical-impulse. On a stock copy
+they need merging by hand. Back up `~/.config/quickshell/ii` first.
+
+```fish
+cp -r quickshell/* ~/.config/quickshell/ii/
+for p in Background Config Weather
+    patch -d ~/.config/quickshell/ii -p1 < patches/$p.patch
+end
+mkdir -p ~/.config/hypr/hyprland/scripts ~/Pictures/ascii-tree
+cp hypr/hyprland/scripts/* ~/.config/hypr/hyprland/scripts/
+cp -r wallpaper/. ~/Pictures/ascii-tree/
+```
+
+Then choose `~/Pictures/ascii-tree/ascii_golden_tree.png` as the wallpaper. The hidden
+folder next to it holds the animation, so keep the two together.
+
+The music part needs `python-numpy`, `playerctl`, `imagemagick` and `parec` (libpulse).
+The beat is found in the sound your computer plays; the microphone is not used and
+nothing is recorded. In browsers only music sites count.
+
+### Colours of the desktop (optional)
+
+This makes the bar black and white, with accents from the leaves or, while music
+plays, from the album art. It replaces your matugen `colors.json` template, so back up
+`~/.config/matugen` first.
+
+```fish
+cp -r matugen/* ~/.config/matugen/
+patch -d ~/.config/quickshell/ii -p1 < patches/switchwall.patch
+```
+
+The keyboard scripts (`legion_rgb.sh`, `keyboard-music-sync.py`) are for a Lenovo
+Legion with OpenRGB, and set the first OpenRGB device. Leave those two out on other
+machines.
+
+## Settings
+
+In `~/.config/illogical-impulse/config.json`, under `background.animation`:
+
+| Key | Values |
+|---|---|
+| `scene` | `meadow`, `lake`, `giant`, `island` |
+| `tree` | `season`, `gold`, `amber`, `spring`, `summer`, `lateSummer`, `winter`, `thaw`, `pink`, `red`, `silver` |
+| `speed` | `1` is normal |
+| `weather`, `dayNight` | `true` or `false` |
+
+Try something for 30 seconds without changing the settings:
+
+```fish
+qs -c ii ipc call wallpaper previewScene island 30
+qs -c ii ipc call wallpaper previewWeather storm 30
+qs -c ii ipc call wallpaper previewTree red 30
+qs -c ii ipc call wallpaper previewDay 30
+qs -c ii ipc call wallpaper previewYear 40
+qs -c ii ipc call wallpaper previewBirds 30
+```
+
+## Editing the shader
+
+```fish
+cd quickshell/modules/ii/background/shaders
+/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-notebirds.frag.qsb ascii-notebirds.frag
+```
+
+Quickshell caches shaders by file name until it restarts, so rename the file (and
+the reference in `AsciiAnimation.qml`) to see a change straight away.
+
+## Growing another tree
+
+The tree is not a drawing or a recording. `grow_tree.py` grows it from curves and
+random numbers: trunk, limbs, roots, leaves, wind and falling leaves.
+
+```fish
+python3 grow_tree.py my_tree 23    # needs numpy, scipy and pillow; 23 is the seed
+cp wallpaper/.ascii_golden_tree.anim/atlas.png my_tree/
+```
+
+Another seed gives another tree; this one is seed 7. `SIZE` near the top of the
+script sets how much of the sky it fills. To use it, copy the contents of `my_tree`
+over the files in `.ascii_golden_tree.anim`, then restart Quickshell.
+
+## Credits
+
+The letters in `atlas.png` are drawn with [IBM Plex Mono](https://github.com/IBM/plex)
+(SIL Open Font License). The rest is GPL-3.0, like illogical-impulse.

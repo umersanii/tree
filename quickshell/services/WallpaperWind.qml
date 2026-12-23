@@ -1,0 +1,355 @@
+pragma Singleton
+pragma ComponentBehavior: Bound
+
+import qs.modules.common
+import qs.services
+import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Io
+import QtQuick
+
+// Weather, wind, sun and moon for animated ASCII wallpapers. One shared clock, so
+// every monitor shows the same moment. Real wind speed sets the pace; random
+// lulls and gusts vary it.
+Singleton {
+    id: root
+
+    property int players: 0       // animations currently on screen
+    property real phase: 0        // position in the animation, in frames
+    property real fallTime: 0     // seconds, for rain and snow
+    property real gust: 0.6       // current multiplier, eases towards gustTarget
+    property real gustTarget: 0.6
+    property real easing: 0.5     // how quickly the wind changes, per second
+
+    // Windows on every visible workspace: draw half as often to save power. The scene keeps its pace.
+    readonly property bool covered: {
+        const monitors = Hyprland.monitors?.values ?? [];
+        const windows = HyprlandData.windowList ?? []; // both are empty while the shell starts
+        return monitors.length > 0 && monitors.every(m => windows.some(w => w.workspace.id === m.activeWorkspace?.id)) === true;
+    }
+    readonly property int frameTime: covered ? 100 : 50
+
+    readonly property var cfg: Config.options.background.animation
+    readonly property bool useWeather: cfg.weather
+    // Weather in metric units. A preview replaces the real thing for a while.
+    readonly property var calm: ({ code: 0, wind: 8, gusts: 14, cloudCover: 0, temp: 15, snowDepth: 0 })
+    readonly property var samples: ({
+        clear: { code: 0, wind: 6, gusts: 10, cloudCover: 0, temp: 20, snowDepth: 0 },
+        cloudy: { code: 2, wind: 12, gusts: 20, cloudCover: 50, temp: 18, snowDepth: 0 },
+        overcast: { code: 3, wind: 14, gusts: 24, cloudCover: 100, temp: 14, snowDepth: 0 },
+        fog: { code: 45, wind: 3, gusts: 5, cloudCover: 60, temp: 8, snowDepth: 0 },
+        drizzle: { code: 51, wind: 8, gusts: 14, cloudCover: 90, temp: 14, snowDepth: 0 },
+        rain: { code: 63, wind: 18, gusts: 32, cloudCover: 100, temp: 15, snowDepth: 0 },
+        storm: { code: 95, wind: 38, gusts: 75, cloudCover: 100, temp: 22, snowDepth: 0 },
+        hail: { code: 99, wind: 34, gusts: 70, cloudCover: 100, temp: 16, snowDepth: 0 },
+        snow: { code: 73, wind: 8, gusts: 15, cloudCover: 100, temp: -2, snowDepth: 0.08 },
+        frost: { code: 0, wind: 4, gusts: 6, cloudCover: 0, temp: -4, snowDepth: 0 },
+        heat: { code: 0, wind: 7, gusts: 14, cloudCover: 0, temp: 43, snowDepth: 0 },
+        wind: { code: 1, wind: 50, gusts: 85, cloudCover: 30, temp: 18, snowDepth: 0 }
+    })
+    property string previewName: ""
+    readonly property var wx: samples[previewName] ?? (useWeather ? Weather.data.scene : null) ?? calm
+    readonly property int code: wx.code
+    readonly property real windKmh: wx.wind
+    // 1 = the speed of the original clip. Calm 0.2, breeze (20 km/h) 0.5, gale 1.1
+    readonly property real base: Math.min(1.1, 0.2 + windKmh * 0.015) * cfg.speed
+    readonly property real slant: Math.min(0.8, windKmh * 0.02) // cells sideways per row
+
+    // How hard the wind leans on the tree right now: nothing up to 16 km/h, everything at 60.
+    // Lulls let the tree up again, gusts reach for the measured gust speed.
+    property real push: 0 // follows pushTarget, so a change of weather never snaps the tree upright
+    readonly property real pushTarget: {
+        const now = windKmh * (0.55 + 0.45 * Math.min(1, gust)) + Math.max(0, wx.gusts - windKmh) * Math.max(0, Math.min(1, gust - 1));
+        const f = Math.max(0, Math.min(1, (now - 16) / 44));
+        return f * f * (3 - 2 * f);
+    }
+
+    // WMO weather codes (Open-Meteo)
+    readonly property real rain: ({
+        51: 0.2, 53: 0.3, 55: 0.4, 56: 0.25, 57: 0.4, 61: 0.45, 63: 0.6, 65: 1, 66: 0.45, 67: 0.8,
+        80: 0.45, 81: 0.65, 82: 1, 95: 0.8, 96: 0.8, 99: 1
+    })[code] ?? 0
+    readonly property real snow: ({ 71: 0.35, 73: 0.6, 75: 1, 77: 0.4, 85: 0.5, 86: 1 })[code] ?? 0
+    readonly property real hail: ({ 96: 0.5, 99: 1 })[code] ?? 0
+    readonly property real fog: ({ 45: 0.85, 48: 0.95 })[code] ?? 0
+    readonly property bool storm: code >= 95
+    readonly property real cloud: {
+        if (rain > 0 || snow > 0) return 0.85;
+        if (fog > 0) return 0; // the fog itself hides the sky
+        if (wx.cloudCover >= 0) return wx.cloudCover < 8 ? 0 : 0.1 + 0.65 * wx.cloudCover / 100;
+        return code === 1 ? 0.15 : code === 2 ? 0.35 : code === 3 ? 0.75 : 0;
+    }
+    // Lying snow by measured depth (10 cm = full), a light cover while it snows, frost at or below 0 °C
+    readonly property real snowCover: Math.min(1, Math.max(wx.snowDepth * 10, snow > 0 ? 0.35 + 0.4 * snow : 0, code === 48 || wx.temp <= 0 ? 0.3 : 0))
+    readonly property real heat: Math.max(0, Math.min(1, (wx.temp - 34) / 8))
+
+    // Lightning: one soft pulse per strike, no strobing
+    property real flash: 0
+    property real boltSeed: 0
+    Timer {
+        interval: 5000
+        repeat: true
+        running: root.players > 0 && root.storm
+        onTriggered: {
+            root.boltSeed = Math.floor(Math.random() * 900) + 1;
+            flashAnim.restart();
+            interval = 5000 + Math.random() * 16000;
+        }
+    }
+    SequentialAnimation {
+        id: flashAnim
+        NumberAnimation { target: root; property: "flash"; to: 1; duration: 90; easing.type: Easing.OutQuad }
+        NumberAnimation { target: root; property: "flash"; to: 0; duration: 1100; easing.type: Easing.OutCubic }
+    }
+
+    Timer {
+        id: weatherPreviewTimer
+        onTriggered: root.previewName = ""
+    }
+
+    // --- Landscape ---
+    readonly property var scenes: ["meadow", "lake", "giant", "island"]
+    property string previewSceneName: ""
+    readonly property int scene: Math.max(0, scenes.indexOf(previewSceneName || cfg.scene))
+    Timer {
+        id: scenePreviewTimer
+        onTriggered: root.previewSceneName = ""
+    }
+
+    // --- Leaf colour ---
+    readonly property var trees: ({
+        gold: { amount: 0, color: "#ffd159", shade: "#b5702a" }, // the clip's own colours
+        spring: { amount: 1, color: "#c4ff6b", shade: "#6fb03c" },
+        summer: { amount: 1, color: "#74d650", shade: "#357d35" },
+        lateSummer: { amount: 1, color: "#b8d44c", shade: "#728a30" },
+        amber: { amount: 1, color: "#ffb440", shade: "#a05422" },
+        winter: { amount: 1, color: "#f4f7fc", shade: "#8c95a6" }, // snow white
+        thaw: { amount: 1, color: "#fbf2dd", shade: "#a3967c" },
+        pink: { amount: 1, color: "#ffa3c4", shade: "#b8527c" },
+        red: { amount: 1, color: "#ff6a3d", shade: "#a82a1e" },
+        silver: { amount: 1, color: "#dfe6f0", shade: "#7d8797" }
+    })
+    // Day of the year on which each colour is at its peak (northern hemisphere). Neighbours always
+    // differ, so the tree changes a little every day: white on 21 Dec, green on 21 Jun, gold on 17 Oct.
+    readonly property var seasons: [[45, "thaw"], [85, "spring"], [172, "summer"], [240, "lateSummer"],
+        [290, "gold"], [325, "amber"], [355, "winter"]]
+    property string previewTreeName: ""
+    property real previewYear: -1 // >= 0 while a sped-up year is playing, in days from today
+    readonly property int dayOfYear: previewYear >= 0 ? (today + Math.floor(previewYear) - 1) % 365 + 1 : today
+    readonly property int today: Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(now.getFullYear(), 0, 0)) / 86400000)
+    readonly property var leaves: {
+        const own = trees[previewTreeName] ?? leavesOn(dayOfYear);
+        if (!MusicColors.key) return own;
+        // Music tints the leaves with the colour of the album art
+        const part = 0.45;
+        const amount = own.amount + (1 - own.amount) * part;
+        const art = Qt.color("#" + MusicColors.key);
+        const blend = (x, light) => {
+            const p = Qt.color(x), q = Qt.hsla(Math.max(0, art.hslHue), Math.max(0.55, art.hslSaturation), light, 1);
+            const w = part / amount;
+            return Qt.rgba(p.r + (q.r - p.r) * w, p.g + (q.g - p.g) * w, p.b + (q.b - p.b) * w, 1);
+        };
+        return { amount: amount, color: blend(own.color, 0.66), shade: blend(own.shade, 0.36) };
+    }
+    function leavesOn(day) {
+        if (trees[cfg.tree]) return trees[cfg.tree];
+        let i = seasons.length - 1; // from the last entry round to the first of next year
+        for (let k = 0; k < seasons.length - 1; k++)
+            if (day >= seasons[k][0] && day < seasons[k + 1][0]) i = k;
+        const from = seasons[i], to = seasons[(i + 1) % seasons.length];
+        // Days since the last peak, over days between the two
+        const span = (to[0] - from[0] + 365) % 365;
+        const f = Math.min(1, ((day - from[0] + 365) % 365) / span);
+        const a = trees[from[1]], b = trees[to[1]];
+        const amount = a.amount + (b.amount - a.amount) * f;
+        const w = amount > 0 ? b.amount * f / amount : f; // the clip's own gold (amount 0) adds no colour
+        const blend = (x, y) => {
+            const p = Qt.color(x), q = Qt.color(y);
+            return Qt.rgba(p.r + (q.r - p.r) * w, p.g + (q.g - p.g) * w, p.b + (q.b - p.b) * w, 1);
+        };
+        return { amount: amount, color: blend(a.color, b.color), shade: blend(a.shade, b.shade) };
+    }
+    // Bar, borders and keyboard take their accent from today's leaves. Previews leave them alone.
+    readonly property string accentColor: Qt.color(leavesOn(today).color).toString()
+    onAccentColorChanged: accentTimer.restart()
+    Timer {
+        id: accentTimer
+        interval: 3000
+        running: true
+        onTriggered: {
+            if (root.previewDays >= 0) return restart(); // the date is not the real one
+            Quickshell.execDetached(["bash", Quickshell.shellPath("scripts/colors/wallpaper-accent.sh"), "--tree", root.accentColor]);
+        }
+    }
+    NumberAnimation {
+        id: yearPreview
+        target: root
+        property: "previewYear"
+        from: 0
+        to: 365
+        onStopped: root.previewYear = -1
+    }
+    Timer {
+        id: treePreviewTimer
+        onTriggered: root.previewTreeName = ""
+    }
+
+    // --- Birds: they come with music, and fly on out of the picture when it ends ---
+    property vector3d birds: Qt.vector3d(0, 0, 0)
+    property bool previewBirds: false
+    property real beat: 1000  // seconds since the last beat
+    property real lastBeat: 0
+    Process { // listens for the beat, only while there are birds to see
+        running: root.singing && root.players > 0 && !root.covered
+        environment: ({ OMP_NUM_THREADS: "1", OPENBLAS_NUM_THREADS: "1" })
+        command: ["setpriv", "--pdeathsig", "TERM", "python3", `${Quickshell.env("HOME")}/.config/hypr/hyprland/scripts/music-beats.py`]
+        stdout: SplitParser {
+            onRead: root.lastBeat = Date.now()
+        }
+    }
+    readonly property bool singing: MusicColors.playing || previewBirds
+    onSingingChanged: birds = singing ? Qt.vector3d(birds.x, birds.y, birds.x) : Qt.vector3d(birds.x, birds.x, 1e6)
+    Timer {
+        id: birdPreviewTimer
+        onTriggered: root.previewBirds = false
+    }
+
+    // --- Sun and moon ---
+    property real drift: 0        // how far the clouds have travelled, in cells; negative = left, like rain and leaves
+    property real previewDays: -1 // >= 0 while a sped-up day is playing
+    property real previewLength: 40
+    property date now: new Date()
+
+    function clockMinutes(text, fallback) {
+        const m = /^(\d{1,2}):(\d{2})/.exec(text ?? "");
+        return m ? parseInt(m[1]) * 60 + parseInt(m[2]) : fallback;
+    }
+    readonly property real sunrise: clockMinutes(Weather.data.sunrise, 390)
+    readonly property real sunset: Math.max(sunrise + 60, clockMinutes(Weather.data.sunset, 1080))
+    readonly property real dayLength: sunset - sunrise
+    readonly property real minutes: now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60
+
+    // t: 0 rising, 1 setting, beyond = below the horizon. East (rising) is on the left.
+    function place(t, downLength, upLength) {
+        const tNight = t > 1 ? (t - 1) * upLength / downLength : 0;
+        const alt = t <= 1 ? Math.sin(Math.PI * t) : -Math.sin(Math.PI * Math.min(1, tNight));
+        const x = t <= 1 ? t : tNight < 0.5 ? 1 : 0;
+        // -1 rising .. 1 setting, and gently back while below the horizon
+        const lean = t <= 1 ? -Math.cos(Math.PI * t) : Math.cos(Math.PI * Math.min(1, tNight));
+        return { alt: alt, x: 0.06 + 0.88 * x, y: 0.865 - 0.735 * alt, lean: lean };
+    }
+    readonly property var sun: {
+        if (!cfg.dayNight) return { alt: -1, x: 0.5, y: 2 };
+        const since = (minutes - sunrise + 1440) % 1440;
+        return place(since / dayLength, 1440 - dayLength, dayLength);
+    }
+    // 0 new, 0.25 first quarter, 0.5 full. Counted from the new moon of 2000-01-06 18:14 UTC.
+    readonly property real moonPhase: ((now.getTime() / 86400000 - 10962.7597) / 29.530588853) % 1
+    readonly property var moon: {
+        // Crosses the sky later than the sun by its phase; a full moon is up for about the length of the night
+        const up = 720 + (dayLength - 720) * Math.cos(2 * Math.PI * moonPhase);
+        const rise = (sunrise + sunset) / 2 + moonPhase * 1440 - up / 2;
+        const since = ((minutes - rise) % 1440 + 1440) % 1440;
+        return place(since / up, 1440 - up, up);
+    }
+
+    Timer {
+        interval: 5000
+        repeat: true
+        triggeredOnStart: true
+        running: root.players > 0 && root.previewDays < 0
+        onTriggered: root.now = new Date()
+    }
+    IpcHandler {
+        target: "wallpaper"
+        // Plays the next 24 hours in `seconds`, then returns to the real time
+        function previewDay(seconds: int): void {
+            root.previewLength = Math.max(5, seconds);
+            root.previewDays = 0;
+        }
+        // Plays the leaf colours of the next 365 days in `seconds`, then returns to today
+        function previewYear(seconds: int): void {
+            yearPreview.duration = Math.max(10, seconds) * 1000;
+            yearPreview.restart();
+        }
+        // Lets birds in for `seconds`, as music does
+        function previewBirds(seconds: int): void {
+            root.previewBirds = true;
+            birdPreviewTimer.interval = Math.max(5, seconds) * 1000;
+            birdPreviewTimer.restart();
+        }
+        // Shows one kind of weather for `seconds`, then returns to the real weather
+        function previewWeather(name: string, seconds: int): string {
+            if (!root.samples[name]) return "Choose one of: " + Object.keys(root.samples).join(", ");
+            root.previewName = name;
+            weatherPreviewTimer.interval = Math.max(5, seconds) * 1000;
+            weatherPreviewTimer.restart();
+            return "Showing " + name;
+        }
+        // Shows one landscape for `seconds`, then returns to the configured one
+        function previewScene(name: string, seconds: int): string {
+            if (!root.scenes.includes(name)) return "Choose one of: " + root.scenes.join(", ");
+            root.previewSceneName = name;
+            scenePreviewTimer.interval = Math.max(5, seconds) * 1000;
+            scenePreviewTimer.restart();
+            return "Showing " + name;
+        }
+        // Shows one leaf colour for `seconds`, then returns to the configured one
+        function previewTree(name: string, seconds: int): string {
+            if (!root.trees[name]) return "Choose one of: " + Object.keys(root.trees).join(", ");
+            root.previewTreeName = name;
+            treePreviewTimer.interval = Math.max(5, seconds) * 1000;
+            treePreviewTimer.restart();
+            return "Showing " + name;
+        }
+        function state(): string {
+            return JSON.stringify({ time: root.now.toString(), sunrise: root.sunrise, sunset: root.sunset, sun: root.sun, moon: root.moon,
+                moonPhase: root.moonPhase, scene: root.scenes[root.scene], weather: root.wx, dayOfYear: root.dayOfYear, leaves: root.leaves, preview: root.previewName, fog: root.fog, snowCover: root.snowCover, storm: root.storm, gust: root.gust, push: root.push, birds: root.birds.x, beat: root.beat, music: MusicColors.playing, key: MusicColors.key, phase: root.phase, cloud: root.cloud, rain: root.rain, players: root.players, fps: 1000 / root.frameTime });
+        }
+    }
+
+    function nextGust() {
+        const r = Math.random();
+        // Mostly lulls and light air, sometimes a real gust
+        gustTarget = r < 0.35 ? 0.25 + Math.random() * 0.25
+                   : r < 0.8 ? 0.6 + Math.random() * 0.5
+                   : 1.4 + Math.random() * Math.max(0.4, Math.min(1.4, (wx.gusts / Math.max(4, windKmh) - 1) * 0.8));
+        easing = gustTarget > gust ? 0.9 : 0.4; // gusts arrive faster than they fade
+        gustTimer.interval = (gustTarget > 1.3 ? 1500 + Math.random() * 2500 : 3000 + Math.random() * 7000);
+    }
+
+    Timer {
+        id: gustTimer
+        interval: 2000
+        repeat: true
+        running: root.players > 0
+        onTriggered: root.nextGust()
+    }
+    Timer {
+        property real last: 0
+        interval: root.frameTime
+        repeat: true
+        running: root.players > 0
+        onRunningChanged: last = 0
+        onTriggered: {
+            const now = Date.now();
+            const dt = last > 0 ? Math.min(0.2, (now - last) / 1000) : 0;
+            last = now;
+            root.gust += (root.gustTarget - root.gust) * Math.min(1, dt * root.easing);
+            root.push += (root.pushTarget - root.push) * Math.min(1, dt * 1.2);
+            if (root.push < 0.001 && root.pushTarget === 0) root.push = 0;
+            root.phase = (root.phase + dt * 20 * root.base * root.gust) % 1e6;
+            root.drift = (root.drift - dt * (0.3 + root.windKmh * 0.05) * (0.6 + 0.4 * root.gust)) % 100000;
+            if (root.previewDays >= 0) {
+                root.previewDays += dt / root.previewLength;
+                if (root.previewDays >= 1) root.previewDays = -1;
+                root.now = new Date(now + Math.max(0, root.previewDays) * 86400000);
+            }
+            root.fallTime = (root.fallTime + dt) % 3600;
+            root.beat = Math.min(1000, (now - root.lastBeat) / 1000);
+            if (root.singing || root.birds.x < root.birds.y + 45) // 45 s: the slowest bird is gone
+                root.birds = Qt.vector3d(root.birds.x + dt, root.birds.y, root.birds.z);
+            else if (root.birds.x > 0) root.birds = Qt.vector3d(0, 0, 0);
+        }
+    }
+}

@@ -1,0 +1,110 @@
+diff --git a/modules/ii/background/Background.qml b/modules/ii/background/Background.qml
+index 514545a..24b07d3 100644
+--- a/modules/ii/background/Background.qml
++++ b/modules/ii/background/Background.qml
+@@ -41,6 +41,22 @@ Variants {
+         // Wallpaper
+         property bool wallpaperIsVideo: Config.options.background.wallpaperPath.endsWith(".mp4") || Config.options.background.wallpaperPath.endsWith(".webm") || Config.options.background.wallpaperPath.endsWith(".mkv") || Config.options.background.wallpaperPath.endsWith(".avi") || Config.options.background.wallpaperPath.endsWith(".mov")
+         property string wallpaperPath: wallpaperIsVideo ? Config.options.background.thumbnailPath : Config.options.background.wallpaperPath
++        // `dir/name.png` is animated when `dir/.name.anim/meta.json` exists (see AsciiAnimation.qml)
++        readonly property string animationDir: wallpaperPath.replace(/([^\/]+)\.[^.\/]+$/, ".$1.anim")
++        property var animationMeta: null
++        FileView {
++            path: bgRoot.wallpaperPath ? bgRoot.animationDir + "/meta.json" : ""
++            printErrors: false
++            onPathChanged: bgRoot.animationMeta = null
++            onLoadFailed: bgRoot.animationMeta = null
++            onLoaded: {
++                try {
++                    bgRoot.animationMeta = JSON.parse(text());
++                } catch (e) {
++                    bgRoot.animationMeta = null;
++                }
++            }
++        }
+         property bool wallpaperSafetyTriggered: {
+             const enabled = Config.options.workSafety.enable.wallpaper;
+             const sensitiveWallpaper = (CF.StringUtils.stringListContainsSubstring(wallpaperPath.toLowerCase(), Config.options.workSafety.triggerCondition.fileKeywords));
+@@ -127,10 +143,18 @@ Variants {
+             anchors.fill: parent
+             clip: true
+ 
++            // Pointer over the desktop, -1..1: shifts the viewpoint of animated wallpapers
++            property point gaze: Qt.point(0, 0)
++            HoverHandler {
++                id: gazeHandler
++                enabled: animationLoader.active
++                onPointChanged: if (hovered) parent.gaze = Qt.point(point.position.x / parent.width * 2 - 1, point.position.y / parent.height * 2 - 1)
++            }
++
+             // Wallpaper
+             StyledImage {
+                 id: wallpaper
+-                visible: opacity > 0 && !blurLoader.active && !asciiLoader.active
++                visible: opacity > 0 && !blurLoader.active && !asciiLoader.active && !(animationLoader.item?.ready ?? false)
+                 opacity: (status === Image.Ready && !bgRoot.wallpaperIsVideo) ? 1 : 0
+                 cache: false
+                 smooth: false
+@@ -185,13 +209,61 @@ Variants {
+             // Live ASCII art version of the wallpaper; follows the wallpaper's parallax
+             Loader {
+                 id: asciiLoader
+-                active: Config.options.background.ascii.enable && !bgRoot.wallpaperIsVideo && !bgRoot.wallpaperSafetyTriggered && !blurLoader.active
++                active: Config.options.background.ascii.enable && !bgRoot.animationMeta && !bgRoot.wallpaperIsVideo && !bgRoot.wallpaperSafetyTriggered && !blurLoader.active
+                 anchors.fill: wallpaper
+                 sourceComponent: AsciiWallpaper {
+                     imageSource: bgRoot.wallpaperPath
+                 }
+             }
+ 
++            // Pre-baked ASCII animation shipped next to the wallpaper
++            Loader {
++                id: animationLoader
++                active: bgRoot.animationMeta !== null && !bgRoot.wallpaperSafetyTriggered && !blurLoader.active
++                anchors.fill: wallpaper
++                sourceComponent: AsciiAnimation {
++                    directory: bgRoot.animationDir
++                    meta: bgRoot.animationMeta
++                    phase: WallpaperWind.phase
++                    fallTime: WallpaperWind.fallTime
++                    rain: WallpaperWind.rain
++                    snow: WallpaperWind.snow
++                    cloud: WallpaperWind.cloud
++                    slant: WallpaperWind.slant
++                    drift: WallpaperWind.drift
++                    push: WallpaperWind.push
++                    birds: WallpaperWind.birds
++                    beat: WallpaperWind.beat
++                    fog: WallpaperWind.fog
++                    scene: WallpaperWind.scene
++                    leafAmount: WallpaperWind.leaves.amount
++                    leafColor: WallpaperWind.leaves.color
++                    leafShade: WallpaperWind.leaves.shade
++                    hail: WallpaperWind.hail
++                    snowCover: WallpaperWind.snowCover
++                    heat: WallpaperWind.heat
++                    flash: WallpaperWind.flash
++                    boltSeed: WallpaperWind.boltSeed
++                    sunAlt: WallpaperWind.sun.alt
++                    sun: Qt.point(WallpaperWind.sun.x, WallpaperWind.sun.y)
++                    moonAlt: WallpaperWind.moon.alt
++                    moon: Qt.point(WallpaperWind.moon.x, WallpaperWind.moon.y)
++                    moonPhase: WallpaperWind.moonPhase
++                    lean: WallpaperWind.moon.lean
++
++                    // Follows the pointer, and turns a little with the workspace and sidebars
++                    property real panX: animationLoader.parent.gaze.x * 0.7 + (wallpaper.effectiveValueX - 0.5) * 1.2
++                    property real panY: animationLoader.parent.gaze.y * 0.7
++                    Behavior on panX { NumberAnimation { duration: 900; easing.type: Easing.OutCubic } }
++                    Behavior on panY { NumberAnimation { duration: 900; easing.type: Easing.OutCubic } }
++                    pan: Qt.point(panX, panY)
++
++                    readonly property bool playing: ready && bgRoot.visible
++                    onPlayingChanged: WallpaperWind.players += playing ? 1 : -1
++                    Component.onDestruction: if (playing) WallpaperWind.players -= 1
++                }
++            }
++
+             Loader {
+                 id: blurLoader
+                 active: Config.options.lock.blur.enable && (GlobalStates.screenLocked || scaleAnim.running)

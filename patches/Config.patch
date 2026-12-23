@@ -1,0 +1,26 @@
+diff --git a/modules/common/Config.qml b/modules/common/Config.qml
+index eb12f31..2fe40df 100644
+--- a/modules/common/Config.qml
++++ b/modules/common/Config.qml
+@@ -123,6 +123,7 @@ Singleton {
+                     property real contentTransparency: 0.57
+                 }
+                 property JsonObject wallpaperTheming: JsonObject {
++                    property bool accentFromWallpaper: true // see scripts/colors/wallpaper-accent.sh
+                     property bool enableAppsAndShell: true
+                     property bool enableQtApps: true
+                     property bool enableTerminal: true
+@@ -219,6 +220,13 @@ Singleton {
+                 property string wallpaperPath: ""
+                 property string thumbnailPath: ""
+                 property bool hideWhenFullscreen: true
++                property JsonObject animation: JsonObject { // pre-baked animated wallpapers
++                    property real speed: 1 // overall pace, 1 = normal
++                    property bool weather: true // real wind, rain, snow and clouds
++                    property string tree: "season" // or a fixed colour: gold, amber, spring, summer, lateSummer, winter, thaw, pink, red, silver
++                    property string scene: "meadow" // meadow, lake, giant, island
++                    property bool dayNight: true // sun, moon and sky follow the local time; false = always night
++                }
+                 property JsonObject ascii: JsonObject { // live ASCII rendering of the wallpaper
+                     property bool enable: true
+                     property real cellWidth: 8
