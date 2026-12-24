@@ -3,7 +3,7 @@
 // Every animation frame is a grid of characters stored as a tile in three sprite
 // sheets (glyph index, colour, half-resolution glow). The scene is drawn with the
 // same characters and only in cells the animation leaves open, so it sits behind.
-// Compile: /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-notebirds.frag.qsb ascii-notebirds.frag
+// Compile: /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-choir.frag.qsb ascii-choir.frag
 // Quickshell caches shaders by file name until it restarts: rename this file to see edits.
 
 layout(location = 0) in vec2 qt_TexCoord0;
@@ -42,7 +42,8 @@ layout(std140, binding = 0) uniform buf {
     float crownPhase; // like phase, but slower: leaves on the tree move less than falling ones
     float lean;      // -1..1, where the moon is on its way; the meadow is seen from that side
     float push;      // 0..1, how hard the wind leans on the tree: 0 below a fresh breeze
-    vec3 birds;      // x: seconds of flight. None sets off between y and z
+    float birds;     // seconds since the birds came with the music
+    float chorus;    // 0..1, how visible they are: 0 without music
     float beat;      // seconds since the last beat of the music
 };
 
@@ -912,25 +913,24 @@ void main() {
         }
 
         // Birds that come with music: flying notes, a melody of seven and some on their own, behind the tree
-        if (birds.x > 0.0 && !wet) for (int i = 0; i < 12; i++) {
+        if (chorus > 0.01 && !wet) for (int i = 0; i < 12; i++) {
             float n = float(i);
             bool melody = i < 7;
             float own = hash(vec2(n, 131.0));
             float trip = melody ? 30.0 : 24.0 + 14.0 * own; // seconds from edge to edge
-            float t = birds.x - (melody ? 1.0 + n * 1.05 : 4.0 + (n - 7.0) * 4.1);
+            float t = birds - (melody ? 1.0 + n * 1.05 : 4.0 + (n - 7.0) * 4.1);
             float lap = floor(t / trip);
-            float start = birds.x - (t - lap * trip);
-            if (lap < 0.0 || (start >= birds.y && start < birds.z)) continue;
+            if (lap < 0.0) continue; // not here yet
             float way = t / trip - lap;
             bool left = !melody && own > 0.45;
             // The seven sit on the lines of a stave, a new tune on every trip
             float height = melody ? 15.0 + 1.7 * floor(6.0 * hash(vec2(n, lap + 133.0))) : 12.0 + 26.0 * hash(vec2(n, lap + 135.0));
             // Up on the beat, then folding; without a beat to follow each keeps its own slow time
             float since = beat - 0.07 * own;
-            if (beat > 2.0) since = fract(birds.x * (0.8 + 0.25 * own) + own) / 0.9;
+            if (beat > 2.0) since = fract(birds * (0.8 + 0.25 * own) + own) / 0.9;
             float up = since < 0.0 ? 0.0 : exp(-since * 5.0);
             vec2 at = vec2((left ? 1.0 - way : way) * (grid.x + 16.0) - 8.0,
-                height + 1.2 * sin(birds.x * 0.5 + n * 1.7) - 4.0 * sin(way * 3.14159) - 0.8 * up);
+                height + 1.2 * sin(birds * 0.5 + n * 1.7) - 4.0 * sin(way * 3.14159) - 0.8 * up);
             bool pair = i == 2 || i == 5 || i == 9;
             vec2 d = g - at + vec2(pair ? 3.0 : 1.5, 2.5);
             if (d.x < 0.0 || d.x >= (pair ? 6.0 : 3.0) || d.y < 0.0 || d.y >= 3.0) continue;
@@ -957,6 +957,7 @@ void main() {
             if (mark == NONE) continue;
             idx = mark;
             tint = mix(vec3(0.70, 0.73, 0.80), vec3(0.94, 0.96, 0.98), day) * (melody ? 0.85 : 0.62 + 0.23 * own) * (1.0 + 0.25 * up);
+            tint = mix(sky, tint, chorus);
             local = d - part;
             size = 1.0;
         }

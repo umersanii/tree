@@ -15,6 +15,8 @@ An animated golden tree made of text characters, for Hyprland with the
 - While music plays, birds shaped like music notes fly by and flap to the beat, and the
   leaves take on the colour of the album art
 - Optional: bar, borders and keyboard follow the colour of the leaves or the album
+- After the lid was closed or the screen locked, the sky moves on to the present instead
+  of jumping there
 - Four scenes: `meadow`, `lake`, `giant`, `island`
 - Draws at 20 fps, or 10 fps when every visible workspace has a window open
 
@@ -75,13 +77,14 @@ qs -c ii ipc call wallpaper previewTree red 30
 qs -c ii ipc call wallpaper previewDay 30
 qs -c ii ipc call wallpaper previewYear 40
 qs -c ii ipc call wallpaper previewBirds 30
+qs -c ii ipc call wallpaper previewReturn 8
 ```
 
 ## Editing the shader
 
 ```fish
 cd quickshell/modules/ii/background/shaders
-/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-notebirds.frag.qsb ascii-notebirds.frag
+/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-choir.frag.qsb ascii-choir.frag
 ```
 
 Quickshell caches shaders by file name until it restarts, so rename the file (and

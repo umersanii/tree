@@ -1,8 +1,6 @@
-diff --git a/modules/ii/background/Background.qml b/modules/ii/background/Background.qml
-index 514545a..24b07d3 100644
 --- a/modules/ii/background/Background.qml
 +++ b/modules/ii/background/Background.qml
-@@ -41,6 +41,22 @@ Variants {
+@@ -41,6 +41,22 @@
          // Wallpaper
          property bool wallpaperIsVideo: Config.options.background.wallpaperPath.endsWith(".mp4") || Config.options.background.wallpaperPath.endsWith(".webm") || Config.options.background.wallpaperPath.endsWith(".mkv") || Config.options.background.wallpaperPath.endsWith(".avi") || Config.options.background.wallpaperPath.endsWith(".mov")
          property string wallpaperPath: wallpaperIsVideo ? Config.options.background.thumbnailPath : Config.options.background.wallpaperPath
@@ -25,7 +23,7 @@ index 514545a..24b07d3 100644
          property bool wallpaperSafetyTriggered: {
              const enabled = Config.options.workSafety.enable.wallpaper;
              const sensitiveWallpaper = (CF.StringUtils.stringListContainsSubstring(wallpaperPath.toLowerCase(), Config.options.workSafety.triggerCondition.fileKeywords));
-@@ -127,10 +143,18 @@ Variants {
+@@ -127,10 +143,18 @@
              anchors.fill: parent
              clip: true
  
@@ -41,11 +39,11 @@ index 514545a..24b07d3 100644
              StyledImage {
                  id: wallpaper
 -                visible: opacity > 0 && !blurLoader.active && !asciiLoader.active
-+                visible: opacity > 0 && !blurLoader.active && !asciiLoader.active && !(animationLoader.item?.ready ?? false)
++                visible: opacity > 0 && !blurLoader.active && !asciiLoader.active && animationLoader.item?.opacity !== 1
                  opacity: (status === Image.Ready && !bgRoot.wallpaperIsVideo) ? 1 : 0
                  cache: false
                  smooth: false
-@@ -185,13 +209,61 @@ Variants {
+@@ -185,13 +209,66 @@
              // Live ASCII art version of the wallpaper; follows the wallpaper's parallax
              Loader {
                  id: asciiLoader
@@ -60,7 +58,8 @@ index 514545a..24b07d3 100644
 +            // Pre-baked ASCII animation shipped next to the wallpaper
 +            Loader {
 +                id: animationLoader
-+                active: bgRoot.animationMeta !== null && !bgRoot.wallpaperSafetyTriggered && !blurLoader.active
++                active: bgRoot.animationMeta !== null && !bgRoot.wallpaperSafetyTriggered
++                // Stays loaded under the lock screen, standing still; the lock screen blurs it
 +                anchors.fill: wallpaper
 +                sourceComponent: AsciiAnimation {
 +                    directory: bgRoot.animationDir
@@ -74,6 +73,7 @@ index 514545a..24b07d3 100644
 +                    drift: WallpaperWind.drift
 +                    push: WallpaperWind.push
 +                    birds: WallpaperWind.birds
++                    chorus: WallpaperWind.chorus
 +                    beat: WallpaperWind.beat
 +                    fog: WallpaperWind.fog
 +                    scene: WallpaperWind.scene
@@ -99,7 +99,10 @@ index 514545a..24b07d3 100644
 +                    Behavior on panY { NumberAnimation { duration: 900; easing.type: Easing.OutCubic } }
 +                    pan: Qt.point(panX, panY)
 +
-+                    readonly property bool playing: ready && bgRoot.visible
++                    opacity: ready ? 1 : 0 // fades in over the still picture
++                    Behavior on opacity { NumberAnimation { duration: 1200; easing.type: Easing.InOutQuad } }
++
++                    readonly property bool playing: ready && bgRoot.visible && !blurLoader.active
 +                    onPlayingChanged: WallpaperWind.players += playing ? 1 : -1
 +                    Component.onDestruction: if (playing) WallpaperWind.players -= 1
 +                }
@@ -108,3 +111,12 @@ index 514545a..24b07d3 100644
              Loader {
                  id: blurLoader
                  active: Config.options.lock.blur.enable && (GlobalStates.screenLocked || scaleAnim.running)
+@@ -206,7 +283,7 @@
+                     }
+                 }
+                 sourceComponent: GaussianBlur {
+-                    source: wallpaper
++                    source: animationLoader.item?.ready ? animationLoader : wallpaper
+                     radius: GlobalStates.screenLocked ? Config.options.lock.blur.radius : 0
+                     samples: radius * 2 + 1
+ 
