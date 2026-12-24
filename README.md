@@ -14,8 +14,8 @@ An animated golden tree made of text characters, for Hyprland with the
 - The tree and ground shift slowly against the sky as the moon crosses it
 - Wind follows the local forecast, with random gusts. From about 16 km/h the hanging
   leaves blow sideways, the crown leans and loose leaves stream away (`meadow` only)
-- While music plays, birds shaped like music notes fly by and flap to the beat, and the
-  leaves take on the colour of the album art
+- While music plays, birds shaped like music notes fly by and flap to the beat, and
+  rush off the screen when it stops; the leaves take on the colour of the album art
 - Optional: bar, borders and keyboard follow the colour of the leaves or the album
 - After the lid was closed or the screen locked, the sky moves on to the present instead
   of jumping there
@@ -86,7 +86,7 @@ qs -c ii ipc call wallpaper previewReturn 8
 
 ```fish
 cd quickshell/modules/ii/background/shaders
-/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-leaffall.frag.qsb ascii-leaffall.frag
+/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-startled.frag.qsb ascii-startled.frag
 ```
 
 Quickshell caches shaders by file name until it restarts, so rename the file (and

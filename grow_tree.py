@@ -181,17 +181,17 @@ def gold(l):
     return np.stack([np.interp(l, stops, pal[:, i]) for i in range(3)], -1)
 
 # Ground: fallen leaves lie on a normal curve around the trunk, thick and deep under the crown,
-# a thin scatter with some grass at the sides. Bright on top, turning to soil further down.
+# a thin layer with grass at the sides. Bright on top, turning to soil further down.
 SPREAD = 27               # standard deviation of that curve, in rows
 def ground():
     g = np.full((ROWS, COLS), EMPTY); c = np.zeros((ROWS, COLS, 3))
     deep = -Y                                              # rows below the surface
     bell = np.exp(-.5 * (X / SPREAD) ** 2)
-    top = .10 + 1.05 * bell                                # how full the surface is
-    reach = 1.5 + 9.0 * bell                               # how far down the leaves go
+    top = .46 + .69 * bell                                 # how full the surface is, never bare
+    reach = 3.4 + 7.1 * bell                               # how far down the leaves go
     dens = top * np.exp(-(np.clip(deep, 0, None) / reach) ** 2) * (1 + .14 * field(5, .8, 41))
     on = (deep > -.6 - 1.7 * bell ** 2 + .35 * field(3, 1, 43)) & (pick < dens)
-    grass = fine > .97 - .55 * (deep < 1) * (1 - bell)
+    grass = fine > .97 - (.50 * (deep < 1) + .22 * (deep < 3)) * (1 - bell)
     blade = np.where(pick * 97 % 1 < .4, IX["/"], np.where(pick * 97 % 1 < .7, IX["\\"], IX["~"]))
     l = np.clip(.90 * np.exp(-np.clip(deep, 0, None) / 6.5) + .07 * field(4, .7, 47) + .22 * (fine - .5), .10, .98)
     lg = leaf_glyphs(l, (fine * 13) % 1)
