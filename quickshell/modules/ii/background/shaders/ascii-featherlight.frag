@@ -3,7 +3,7 @@
 // Every animation frame is a grid of characters stored as a tile in three sprite
 // sheets (glyph index, colour, half-resolution glow). The scene is drawn with the
 // same characters and only in cells the animation leaves open, so it sits behind.
-// Compile: /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-startled.frag.qsb ascii-startled.frag
+// Compile: /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-featherlight.frag.qsb ascii-featherlight.frag
 // Quickshell caches shaders by file name until it restarts: rename this file to see edits.
 
 layout(location = 0) in vec2 qt_TexCoord0;
@@ -51,6 +51,7 @@ layout(binding = 1) uniform sampler2D glyphSheet;
 layout(binding = 2) uniform sampler2D colorSheet;
 layout(binding = 3) uniform sampler2D glowSheet;
 layout(binding = 4) uniform sampler2D atlas;
+layout(binding = 5) uniform sampler2D soft; // ascii-featherlight-soft.frag: light in the air, depth inside the tree
 
 // Glyph indices in the atlas
 const float DOT = 0.0;
@@ -233,50 +234,6 @@ float insideTree(vec2 at) {
         total += w * w;
     }
     return smoothstep(0.55, 0.98, sum / total);
-}
-
-// Light that gets through the tree at a point: none through bark, a little through
-// leaves, much more where the foliage is thin. The thin spots move with the wind.
-float gapAt(vec2 at, float opening) {
-    at.x = treeX(at);
-    vec2 c = floor(at);
-    if (c.y >= grid.y * HORIZON) return 0.0;
-    if (c.x < 0.0 || c.y < 0.0 || c.x >= grid.x) return 1.0;
-    float i = rawGlyph(c);
-    if (i > glyphs - 0.5 || i == DOT || i == STAR || i == PLUS) return 1.0;
-    float thin = noise(at * vec2(0.22, 0.30) + vec2(0.7 * sin(fallTime * 0.23), 60.0 + 0.4 * sin(fallTime * 0.31)));
-    return (i < 14.5 ? 0.45 : 1.0) * (0.05 + 0.95 * smoothstep(0.42, 0.62, thin * 0.35 + opening * 0.65));
-}
-
-// Volumetric light. The sun stands behind the tree, so for every depth z in front of it
-// the line back to the sun crosses the tree at a point between this pixel and the sun.
-// Adding up the light that arrives at each depth gives real shafts and shadows in the air.
-const int SLICES = 28;
-float volumeAt(vec2 at, vec2 lamp, float jitter) {
-    vec2 ray = (at - lamp) * vec2(ASPECT, 1.0);
-    float l = length(ray);
-    float low = smoothstep(0.35, 0.86, at.y / grid.y); // mist gathers near the ground
-    // Openings that line up with the sun let a shaft through the whole crown
-    vec2 dir = ray / max(l, 0.001);
-    float opening = noise(dir * 9.0 + vec2(fallTime * 0.021, 95.0)) * 0.5 + noise(dir * 27.0 - vec2(fallTime * 0.040, 40.0)) * 0.5;
-    float toTree = dot(dir, normalize((vec2(129.0, 55.0) - lamp) * vec2(ASPECT, 1.0)));
-    float sum = 0.0;
-    float total = 0.0;
-    for (int i = 0; i < SLICES; i++) {
-        float z = (float(i) + jitter) / float(SLICES);
-        float w = exp(-1.3 * z);
-        sum += w * gapAt(mix(at, lamp, z * 0.80), opening);
-        total += w;
-    }
-    float lit = sum / total;
-    // Drifting mist at two depths; the light only shows where there is something to catch it
-    float mist = 0.55 * noise(vec2(at.x * 0.030 - drift * 0.10, at.y * 0.075 + fallTime * 0.020))
-               + 0.45 * noise(vec2(at.x * 0.075 - drift * 0.22, at.y * 0.150 - fallTime * 0.035) + 33.0);
-    float dust = 0.45 + 0.75 * mist + 0.35 * low + 0.6 * fog;
-    // Mist scatters light mostly forward: brightest when looking towards the sun
-    float scatter = (0.30 * exp(-l / 16.0) + 0.75 * exp(-l / 85.0)) * smoothstep(SUN_R * 0.5, SUN_R + 9.0, l);
-    scatter *= mix(0.35, 1.0, smoothstep(-0.2, 0.7, toTree)) * (0.72 + 0.56 * opening);
-    return pow(lit, 1.5) * 1.35 * dust * scatter;
 }
 
 float cloudAt(vec2 cell) {
@@ -920,7 +877,7 @@ void main() {
         }
 
         // Birds that come with music: flying notes, a melody of seven and some on their own, behind the tree
-        if (birds > 0.0 && !wet) for (int i = 0; i < 12; i++) {
+        if (birds > 0.0 && !wet && g.y < 46.0) for (int i = 0; i < 12; i++) {
             float n = float(i);
             bool melody = i < 7;
             float own = hash(vec2(n, 131.0));
@@ -1081,7 +1038,7 @@ void main() {
             + solidNearby(tc + vec2(0.0, 1.0)) + solidNearby(tc - vec2(0.0, 1.0))) / 6.0);
         body = max(body, smoothstep(0.02, 0.10, max(glow.r, glow.b)) * canopy);
     } else {
-        body = insideTree(tg);
+        body = scene < 0.5 ? texture(soft, qt_TexCoord0).g : insideTree(tg);
     }
     vec3 earth = vec3(0.050, 0.034, 0.020) * day + vec3(0.05, 0.018, 0.008) * dusk;
     if (wet) sky = sky * 0.72 + vec3(0.004, 0.008, 0.013) + vec3(0.004, 0.016, 0.022) * day;
@@ -1122,8 +1079,7 @@ void main() {
     float lum = dot(back, vec3(0.3333));
     vec3 color = mix(back + glow * (1.0 - 0.35 * day), tint + back * 0.4, ink) + glow * ink * 0.5;
     if (rays) {
-        float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-        float shaft = volumeAt(g0, lamp0, grain);
+        float shaft = texture(soft, qt_TexCoord0).r;
         shaft /= 1.0 + 0.35 * shaft; // keep colour in the brightest leaves
         float ground = smoothstep(HORIZON + 0.07, HORIZON - 0.01, qt_TexCoord0.y);
         float power = max(rayLight.r, rayLight.b);

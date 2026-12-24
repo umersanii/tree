@@ -86,11 +86,48 @@ qs -c ii ipc call wallpaper previewReturn 8
 
 ```fish
 cd quickshell/modules/ii/background/shaders
-/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-startled.frag.qsb ascii-startled.frag
+/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-featherlight.frag.qsb ascii-featherlight.frag
 ```
+
+`ascii-featherlight-soft.frag` holds the light rays and the shade inside the crown, which
+are drawn at a quarter of the resolution. Compile it the same way. The two files share
+their uniforms and helper functions, so change those in both.
 
 Quickshell caches shaders by file name until it restarts, so rename the file (and
 the reference in `AsciiAnimation.qml`) to see a change straight away.
+
+## Benchmark
+
+Share of the graphics card's time the wallpaper takes, before and after the rays and
+shade moved to a small picture of their own:
+
+| Scene | 2560x1600 before | after | 1920x1080 before | after |
+|---|---|---|---|---|
+| Dusk with music | 25.3% | 10.2% | 11.7% | 5.1% |
+| Clear noon | 17.1% | 5.5% | 8.1% | 2.3% |
+| Full moon | 19.8% | 8.1% | 12.7% | 4.5% |
+| Night, no moon | 8.8% | 5.8% | 4.3% | 3.3% |
+| Storm | 33.5% | 12.1% | 10.9% | 5.8% |
+| Snow | 19.5% | 9.0% | 10.6% | 3.4% |
+
+Measured on an RTX 3070 Ti Laptop at 10 steps per second, the pace with windows open; an
+empty desktop runs at 20. Other programs were using the card and its clock speed was not
+fixed, so read these as a comparison and not as exact values.
+
+Measure your own (needs Quickshell, about 25 seconds). It draws the scenes underneath
+your wallpaper, so nothing changes on screen:
+
+```fish
+python3 benchmark/benchmark.py
+python3 benchmark/benchmark.py --screen HDMI-A-1 --step 50    # other monitor, 20 steps per second
+```
+
+To compare with another version, scene by scene in one run:
+
+```fish
+git worktree add ../tree-before 83dfc1a
+python3 benchmark/benchmark.py --compare ../tree-before/quickshell/modules/ii/background
+```
 
 ## Growing another tree
 
