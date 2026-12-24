@@ -180,21 +180,28 @@ def gold(l):
     pal = np.array([(58, 35, 18), (116, 76, 32), (184, 138, 54), (230, 196, 100), (255, 240, 184)], float)
     return np.stack([np.interp(l, stops, pal[:, i]) for i in range(3)], -1)
 
-# Ground: a carpet of leaves, thickest under the tree, with grass
+# Ground: fallen leaves lie on a normal curve around the trunk, thick and deep under the crown,
+# a thin scatter with some grass at the sides. Bright on top, turning to soil further down.
+SPREAD = 27               # standard deviation of that curve, in rows
 def ground():
     g = np.full((ROWS, COLS), EMPTY); c = np.zeros((ROWS, COLS, 3))
     deep = -Y                                              # rows below the surface
-    lay = np.exp(-(X / 34) ** 2)
-    dens = np.clip(.92 - deep * (.105 - .03 * lay), 0, 1) * (.60 + .40 * lay + .16 * field(5, .8, 41))
-    on = (deep > -.6 + .35 * field(3, 1, 43)) & (pick < dens)
-    grass = fine > .66 - .22 * (deep < .6)
-    blade = np.where(pick * 7 % 1 < .4, IX["/"], np.where(pick * 7 % 1 < .7, IX["\\"], IX["~"]))
-    l = np.clip(.62 - deep * .055 + .10 * field(4, .7, 47) + .14 * lay + .2 * (fine - .5), .05, .95)
+    bell = np.exp(-.5 * (X / SPREAD) ** 2)
+    top = .10 + 1.05 * bell                                # how full the surface is
+    reach = 1.5 + 9.0 * bell                               # how far down the leaves go
+    dens = top * np.exp(-(np.clip(deep, 0, None) / reach) ** 2) * (1 + .14 * field(5, .8, 41))
+    on = (deep > -.6 - 1.7 * bell ** 2 + .35 * field(3, 1, 43)) & (pick < dens)
+    grass = fine > .97 - .55 * (deep < 1) * (1 - bell)
+    blade = np.where(pick * 97 % 1 < .4, IX["/"], np.where(pick * 97 % 1 < .7, IX["\\"], IX["~"]))
+    l = np.clip(.90 * np.exp(-np.clip(deep, 0, None) / 6.5) + .07 * field(4, .7, 47) + .22 * (fine - .5), .10, .98)
     lg = leaf_glyphs(l, (fine * 13) % 1)
     g[on] = np.where(grass, blade, lg)[on]
-    c[on] = np.where(grass[..., None], np.stack([104 * l + 34, 84 * l + 22, 40 * l + 12], -1), gold(l * .80) * .86)[on]
-    return g, c
-gg, gc = ground()
+    # Grass is greener than any bark (g / r = .88): the shader tells them apart by that
+    c[on] = np.where(grass[..., None], np.stack([150 * l, 132 * l, 62 * l], -1), gold(l * .92))[on]
+    # Leaves lie on the roots too, near the surface
+    over = on & ~grass & (np.abs(X) > 5.5) & (pick < 1.0 * bell * np.exp(-(np.clip(deep, 0, None) / 2.6) ** 2))
+    return g, c, over
+gg, gc, over = ground()
 
 # --- Motion. Every wave repeats a whole number of times in the loop, so it has no seam
 T = 2 * np.pi * np.arange(FRAMES) / FRAMES
@@ -219,6 +226,7 @@ def frame(f):
     m = gg != EMPTY; g[m] = gg[m]; c[m] = gc[m]
     w = wood[sy, sx]
     g[w] = glyph[sy, sx][w]; c[w] = color[sy, sx][w] * (1 - .30 * smooth(16 * SIZE, 40 * SIZE, Y))[w][:, None]
+    g[over] = gg[over]; c[over] = gc[over]
     g[L] = leaf_glyphs(l, p)[L]; c[L] = gold(l)[L]
     crown = L.copy()
     for q in fall:
@@ -249,7 +257,8 @@ if __name__ == "__main__":
             W[y * ROWS // 2:(y + 1) * ROWS // 2, x * COLS // 2:(x + 1) * COLS // 2] = w
     for n, a in (("glyph", G), ("color", C), ("glow", W)):
         Image.fromarray(a).save(f"{OUT}/{n}.png")
-    json.dump(dict(cols=COLS, rows=ROWS, frames=FRAMES, fps=FPS, tilesX=TX, tilesY=TY, glyphs=len(CHARS)), open(f"{OUT}/meta.json", "w"))
+    from zlib import crc32
+    json.dump(dict(version=crc32(C.tobytes(), crc32(G.tobytes())), cols=COLS, rows=ROWS, frames=FRAMES, fps=FPS, tilesX=TX, tilesY=TY, glyphs=len(CHARS)), open(f"{OUT}/meta.json", "w"))
     a = G.reshape(TY, ROWS, TX, COLS).transpose(0, 2, 1, 3).reshape(-1, ROWS, COLS)[:FRAMES]
     core = (a != EMPTY).mean(0) > .8; core[84:] = False
     print("letters changing per frame in the tree: %.3f" % (a[1:] != a[:-1])[:, core].mean(), "seam %.3f" % (a[0] != a[-1])[core].mean())

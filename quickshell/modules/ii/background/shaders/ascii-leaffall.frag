@@ -3,7 +3,7 @@
 // Every animation frame is a grid of characters stored as a tile in three sprite
 // sheets (glyph index, colour, half-resolution glow). The scene is drawn with the
 // same characters and only in cells the animation leaves open, so it sits behind.
-// Compile: /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-choir.frag.qsb ascii-choir.frag
+// Compile: /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-leaffall.frag.qsb ascii-leaffall.frag
 // Quickshell caches shaders by file name until it restarts: rename this file to see edits.
 
 layout(location = 0) in vec2 qt_TexCoord0;
@@ -547,7 +547,14 @@ void main() {
     // Letters are leaves; strokes are bark, unless they are as yellow as a leaf
     float leaf = idx < glyphs - 0.5 ? max(step(12.5, idx), step(11.5, idx) * step(0.74 * tint.r, tint.g)) : 0.0;
     float onGround = scene < 0.5 ? step(grid.y * HORIZON, cell.y) : land > 0.0 ? 1.0 : 0.0;
-    tint = recolor(tint, leafAmount * leaf * (1.0 - 0.45 * onGround)); // fallen leaves stay browner
+    // Fallen leaves have the colour of the tree on top and turn to soil further down
+    float below = cell.y - HORIZON * grid.y;
+    float decayed = scene < 0.5 ? onGround * smoothstep(0.5, 8.5, below) : 0.45 * onGround;
+    if (scene < 0.5 && onGround > 0.5) {
+        if (idx > DOT && idx < V && tint.g > 0.845 * tint.r) leaf = 1.0; // grass
+        tint = mix(tint, vec3(0.40, 0.27, 0.16) * max(tint.r, max(tint.g, tint.b)) * 1.25, 0.75 * decayed * leaf);
+    }
+    tint = recolor(tint, leafAmount * leaf * (1.0 - decayed));
 
     // --- Sky colour behind everything ---
     float h = clamp(g.y / horizon, 0.0, 1.0); // 0 zenith, 1 horizon
@@ -1053,7 +1060,7 @@ void main() {
     if (canopy > 0.0 || (!deep && src.y > grid.y * 0.84)) glow = mix(mix(glowAt(b), glowAt(b + vec2(1.0, 0.0)), f.x),
                     mix(glowAt(b + vec2(0.0, 1.0)), glowAt(b + vec2(1.0, 1.0)), f.x), f.y);
     // Outside the canopy it belongs to the stars
-    glow = recolor(glow, leafAmount * (1.0 - 0.45 * onGround)); // star glow is grey, so it stays as it is
+    glow = recolor(glow, leafAmount * (1.0 - decayed)); // star glow is grey, so it stays as it is
     float isSky = (1.0 - canopy) * step(src.y, grid.y * (deep ? 0.84 : 0.875));
     if (scene > 0.5) glow *= (1.0 - smoothstep(79.0, 84.0, src.y)) * (mirrored ? 0.55 : wet ? mix(0.3, 1.0, canopy) : 1.0);
     // Grey glow near the crown's rim comes from the clip's old stars, gold from leaves
@@ -1076,6 +1083,9 @@ void main() {
 
     earth = mix(earth, vec3(0.13, 0.14, 0.16) * (0.35 + 0.65 * day), snowCover * 0.8);
     if (scene < 0.5) {
+        // The topmost earth shows a little of the leaves on it, most under the tree
+        float litter = exp(-0.5 * pow((tg.x - 129.0) / 40.0, 2.0)) * exp(-max(0.0, below) / 2.2);
+        earth += mix(vec3(0.60, 0.42, 0.14), leafColor.rgb, leafAmount) * 0.10 * litter * (0.45 + 0.55 * day);
         back = mix(back, earth, smoothstep(HORIZON - 0.012, HORIZON + 0.008, qt_TexCoord0.y));
     } else {
         if (land > 0.0) back = mix(back, earth * (land > 2.6 ? 0.6 : 1.0), mirrored ? 0.5 : 0.9);

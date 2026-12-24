@@ -9,6 +9,8 @@ An animated golden tree made of text characters, for Hyprland with the
 - Volumetric light: rays pass through the crown and the branches cast shadows
 - Clouds, rain, snow, fog, hail and lightning follow the local weather
 - Leaves change colour a little every day: white in winter, green in summer, gold in autumn
+- Fallen leaves lie in a bell curve around the trunk, in the colour of the season on top,
+  turning to soil further down
 - The tree and ground shift slowly against the sky as the moon crosses it
 - Wind follows the local forecast, with random gusts. From about 16 km/h the hanging
   leaves blow sideways, the crown leans and loose leaves stream away (`meadow` only)
@@ -84,7 +86,7 @@ qs -c ii ipc call wallpaper previewReturn 8
 
 ```fish
 cd quickshell/modules/ii/background/shaders
-/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-choir.frag.qsb ascii-choir.frag
+/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-leaffall.frag.qsb ascii-leaffall.frag
 ```
 
 Quickshell caches shaders by file name until it restarts, so rename the file (and
