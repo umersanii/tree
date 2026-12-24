@@ -7,6 +7,7 @@ An animated golden tree made of text characters, for Hyprland with the
 
 - The sun and moon follow the local time, with the real moon phase
 - Volumetric light: rays pass through the crown and the branches cast shadows
+- Bloom: sun, moon, bright stars, notes and the edge of the crown glow softly
 - Clouds, rain, snow, fog, hail and lightning follow the local weather
 - Leaves change colour a little every day: white in winter, green in summer, gold in autumn
 - Fallen leaves lie in a bell curve around the trunk, in the colour of the season on top,
@@ -93,6 +94,10 @@ cd quickshell/modules/ii/background/shaders
 are drawn at a quarter of the resolution. Compile it the same way. The two files share
 their uniforms and helper functions, so change those in both.
 
+`ascii-bloom-bright.frag` picks what glows from a small copy of the picture, and
+`ascii-bloom.frag` blurs it and adds it on top. Compile them the same way. For a stronger
+or weaker glow change `property real bloom` in `AsciiAnimation.qml`; 0 turns it off.
+
 Quickshell caches shaders by file name until it restarts, so rename the file (and
 the reference in `AsciiAnimation.qml`) to see a change straight away.
 
@@ -113,6 +118,7 @@ shade moved to a small picture of their own:
 Measured on an RTX 3070 Ti Laptop at 10 steps per second, the pace with windows open; an
 empty desktop runs at 20. Other programs were using the card and its clock speed was not
 fixed, so read these as a comparison and not as exact values.
+The table was measured before the bloom, which adds roughly 1 ms per frame at 2560x1600.
 
 Measure your own (needs Quickshell, about 25 seconds). It draws the scenes underneath
 your wallpaper, so nothing changes on screen:
