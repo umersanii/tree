@@ -6,6 +6,8 @@ An animated golden tree made of text characters, for Hyprland with the
 ![The tree through a day and the four seasons, with birds shaped like music notes](preview.gif)
 
 - The sun and moon follow the local time, with the real moon phase
+- Blue hour: about 25 minutes before sunrise and after sunset the sky turns deep blue, with a
+  thin warm line on the horizon
 - Volumetric light: rays pass through the crown and the branches cast shadows
 - Bloom: sun, moon, bright stars, notes and the edge of the crown glow softly
 - Clouds, rain, snow, fog, hail and lightning follow the local weather
@@ -87,7 +89,7 @@ qs -c ii ipc call wallpaper previewReturn 8
 
 ```fish
 cd quickshell/modules/ii/background/shaders
-/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-featherlight.frag.qsb ascii-featherlight.frag
+/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-bluehour.frag.qsb ascii-bluehour.frag
 ```
 
 `ascii-featherlight-soft.frag` holds the light rays and the shade inside the crown, which

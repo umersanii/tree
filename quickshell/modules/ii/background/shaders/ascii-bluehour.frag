@@ -3,7 +3,7 @@
 // Every animation frame is a grid of characters stored as a tile in three sprite
 // sheets (glyph index, colour, half-resolution glow). The scene is drawn with the
 // same characters and only in cells the animation leaves open, so it sits behind.
-// Compile: /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-featherlight.frag.qsb ascii-featherlight.frag
+// Compile: /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-bluehour.frag.qsb ascii-bluehour.frag
 // Quickshell caches shaders by file name until it restarts: rename this file to see edits.
 
 layout(location = 0) in vec2 qt_TexCoord0;
@@ -492,7 +492,10 @@ void main() {
 
     float day = smoothstep(-0.14, 0.22, sunAlt);   // twilight to full daylight
     float night = 1.0 - smoothstep(-0.2, 0.02, sunAlt);
-    float dusk = exp(-pow((sunAlt - 0.02) / 0.15, 2.0));
+    // The warm glow goes sooner below the horizon than it builds up above it
+    float dusk = exp(-pow((sunAlt - 0.02) / (sunAlt < 0.02 ? 0.105 : 0.15), 2.0));
+    // Blue hour: deepest about 25 minutes before sunrise and after sunset, gone when night is full
+    float blueHour = exp(-pow((sunAlt + 0.095) / (sunAlt < -0.095 ? 0.065 : 0.060), 2.0));
     float overcast = smoothstep(0.4, 0.9, cloud);
 
     float idx = glyphAt(tc);
@@ -519,11 +522,16 @@ void main() {
     blue = mix(blue, vec3(0.105, 0.115, 0.130) * (0.7 + 0.5 * h), overcast * 0.85);
     blue = mix(blue, vec3(0.300, 0.190, 0.085) * (0.45 + 0.75 * h), heat * 0.8 * (1.0 - overcast));
     vec3 sky = blue * day;
+    vec3 twilight = mix(vec3(0.016, 0.046, 0.150), vec3(0.050, 0.120, 0.255), h * h);
+    twilight = mix(twilight, vec3(0.040, 0.054, 0.086) * (0.7 + 0.5 * h), overcast * 0.9);
+    sky += twilight * blueHour;
+    float near = exp(-pow((uv.x - sun.x) * 1.7, 2.0));
+    // A last thin line of warm light where the sun went down
+    sky += vec3(0.34, 0.120, 0.015) * blueHour * pow(h, 13.0) * (0.25 + 0.75 * near) * (1.0 - 0.9 * overcast);
     sky += vec3(0.115, 0.125, 0.165) * flash;
     // Dawn and dusk: warm band on the horizon, strongest around the sun
-    float near = exp(-pow((uv.x - sun.x) * 1.7, 2.0));
-    sky += vec3(0.42, 0.155, 0.045) * dusk * pow(h, 4.0) * (0.35 + 0.65 * near) * (1.0 - 0.6 * overcast);
-    sky += vec3(0.090, 0.030, 0.070) * dusk * h * (1.0 - h) * 1.6 * (1.0 - 0.5 * overcast);
+    sky += vec3(0.42, 0.155, 0.045) * dusk * pow(h, 4.0 + 5.0 * blueHour) * (0.35 + 0.65 * near) * (1.0 - 0.6 * overcast);
+    sky += vec3(0.090, 0.030, 0.070) * dusk * (1.0 - 0.7 * blueHour) * h * (1.0 - h) * 1.6 * (1.0 - 0.5 * overcast);
 
     vec2 toSun = (g - sunAtPos * grid) * vec2(ASPECT, 1.0);
     vec2 toMoon = (g - moonAtPos * grid) * vec2(ASPECT, 1.0);
@@ -562,10 +570,11 @@ void main() {
     vec3 cloudColor = mix(vec3(0.17, 0.18, 0.20), vec3(0.66, 0.69, 0.73), day);
     cloudColor *= 1.0 - 0.5 * overcast;
     cloudColor += vec3(0.28, 0.30, 0.38) * flash;
+    cloudColor = mix(cloudColor, mix(vec3(0.30, 0.39, 0.60), vec3(0.27, 0.31, 0.40), overcast), blueHour * 0.75);
     cloudColor = mix(cloudColor, vec3(0.80, 0.42, 0.27), dusk * 0.6 * (1.0 - 0.6 * overcast));
     sky = mix(sky, cloudColor * 0.22, cloudAt(g + cloudSlide) * 0.7);
     // Far mountains, pale with distance
-    vec3 far = vec3(0.012, 0.015, 0.024) + vec3(0.070, 0.105, 0.145) * day + vec3(0.10, 0.040, 0.050) * dusk + vec3(0.05, 0.055, 0.075) * flash
+    vec3 far = vec3(0.012, 0.015, 0.024) + vec3(0.070, 0.105, 0.145) * day + vec3(0.10, 0.040, 0.050) * dusk + vec3(0.016, 0.040, 0.085) * blueHour + vec3(0.05, 0.055, 0.075) * flash
         + vec3(0.030, 0.034, 0.044) * moonUp * moonLit * night;
     far = mix(far, vec3(dot(far, vec3(0.3333))) * 0.75, overcast * 0.85);
     float crest = scene < 0.5 || horizon - g.y > 20.0 ? 1e4 : horizon - (deep ? farRidge(g.x) : ridge(g.x));
@@ -748,7 +757,8 @@ void main() {
             } else if (r > SUN_R + 1.0) {
                 float a = atan(s.y, s.x);
                 float ray = cos(a * 8.0 + fallTime * 0.12);
-                float reach = SUN_R + 3.6 + 0.8 * sin(fallTime * 0.8 + floor(a * 1.2732) * 2.1);
+                float reach = SUN_R + 3.6 + 0.8 * sin(fallTime * 0.8 + floor(a * 1.2732) * 2.1)
+                    - 4.0 * (1.0 - smoothstep(-0.08, -0.03, sunAlt)); // drawn in once the sun is down
                 if (ray > 0.2 && r < reach) {
                     float t = mod(a + 3.14159, 3.14159); // direction, 0..pi
                     idx = t < 0.39 || t > 2.75 ? DASH : t < 1.18 ? BACKSLASH : t < 1.96 ? PIPE : SLASH;
@@ -949,6 +959,7 @@ void main() {
         // Tree and ground take the light of the hour
         tint *= mix(vec3(1.0), vec3(1.22, 1.16, 1.05) * (1.0 - 0.2 * overcast), day);
         tint *= mix(vec3(1.0), vec3(1.12, 0.92, 0.78), dusk * 0.7);
+        tint *= mix(vec3(1.0), vec3(0.84, 0.84, 1.16), blueHour * 0.7);
         tint += vec3(0.16, 0.17, 0.22) * flash;
         if (deep && extra < 0.5) tint *= volume;
         // Snow settles on whatever is open to the sky: branch tips first, then further in
@@ -1040,7 +1051,7 @@ void main() {
     } else {
         body = scene < 0.5 ? texture(soft, qt_TexCoord0).g : insideTree(tg);
     }
-    vec3 earth = vec3(0.050, 0.034, 0.020) * day + vec3(0.05, 0.018, 0.008) * dusk;
+    vec3 earth = vec3(0.050, 0.034, 0.020) * day + vec3(0.05, 0.018, 0.008) * dusk + vec3(0.006, 0.012, 0.026) * blueHour;
     if (wet) sky = sky * 0.72 + vec3(0.004, 0.008, 0.013) + vec3(0.004, 0.016, 0.022) * day;
     vec3 back = sky * (1.0 - 0.8 * max(body, extra * 0.6));
     back += sparkle * tint;
@@ -1054,7 +1065,7 @@ void main() {
     } else {
         if (land > 0.0) back = mix(back, earth * (land > 2.6 ? 0.6 : 1.0), mirrored ? 0.5 : 0.9);
         // Haze over the far shore, spray below the falls
-        vec3 haze = vec3(0.020, 0.023, 0.030) + vec3(0.085, 0.105, 0.120) * day + vec3(0.09, 0.035, 0.012) * dusk;
+        vec3 haze = vec3(0.020, 0.023, 0.030) + vec3(0.085, 0.105, 0.120) * day + vec3(0.09, 0.035, 0.012) * dusk + vec3(0.012, 0.030, 0.062) * blueHour;
         haze = mix(haze, vec3(dot(haze, vec3(0.3333))) * 0.5, overcast * 0.9);
         float bank = 0.6 + 0.8 * noise(vec2(g0.x * 0.03 - drift * 0.05, 2.0));
         back += haze * exp(-pow((g0.y - horizon) / 2.6, 2.0)) * bank * (1.0 - max(body, extra)) * (mirrored ? 0.5 : 1.0);
@@ -1070,7 +1081,7 @@ void main() {
         vec2 q = vec2(g0.x - drift * 0.6, g0.y * 2.4);
         float bank = noise(q * 0.022 + 5.0) * 0.6 + noise(q * 0.06 + 23.0) * 0.4;
         float thick = clamp(fog * (0.50 + 0.60 * bank) * mix(0.70, 1.15, smoothstep(0.1, 0.85, qt_TexCoord0.y)), 0.0, 0.92);
-        vec3 fogColor = mix(vec3(0.075, 0.080, 0.090), vec3(0.265, 0.280, 0.300), day) + vec3(0.10, 0.045, 0.02) * dusk;
+        vec3 fogColor = mix(vec3(0.075, 0.080, 0.090), vec3(0.265, 0.280, 0.300), day) + vec3(0.10, 0.045, 0.02) * dusk + vec3(0.010, 0.035, 0.085) * blueHour;
         back = mix(back, fogColor, thick);
         glow *= 1.0 - 0.8 * thick;
         tint = mix(tint, fogColor * 1.45, thick * 0.85);
