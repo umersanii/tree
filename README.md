@@ -10,7 +10,7 @@ An animated golden tree made of text characters, for Hyprland with the
 | [![Blue hour, autumn](snapshots/blue-hour.jpg)](snapshots/blue-hour.jpg)<br>Blue hour, autumn | [![Sunrise, autumn](snapshots/sunrise.jpg)](snapshots/sunrise.jpg)<br>Sunrise, autumn |
 | [![Music playing, spring](snapshots/music.jpg)](snapshots/music.jpg)<br>Music playing, spring | [![Rain, summer](snapshots/rain.jpg)](snapshots/rain.jpg)<br>Rain, summer |
 | [![Thunderstorm, summer](snapshots/storm.jpg)](snapshots/storm.jpg)<br>Thunderstorm, summer | [![Snow, winter](snapshots/snow.jpg)](snapshots/snow.jpg)<br>Snow, winter |
-| [![Sunset, early summer](snapshots/sunset.jpg)](snapshots/sunset.jpg)<br>Sunset, early summer | [![Moonlight, winter](snapshots/moonlight.jpg)](snapshots/moonlight.jpg)<br>Moonlight, winter |
+| [![Sunset, summer](snapshots/sunset.jpg)](snapshots/sunset.jpg)<br>Sunset, summer | [![Moonlight, winter](snapshots/moonlight.jpg)](snapshots/moonlight.jpg)<br>Moonlight, winter |
 
 - The sun and moon follow the local time, with the real moon phase
 - Blue hour: about 25 minutes before sunrise and after sunset the sky turns deep blue, with a
@@ -19,7 +19,8 @@ An animated golden tree made of text characters, for Hyprland with the
 - Bloom: sun, moon, bright stars, notes and the edge of the crown glow softly
 - Clouds, rain, snow, fog, hail and lightning follow the local weather
 - Rain lands: drops burst on top of the crown and on the ground, it stays dry under the tree, and fewer leaves fly while it rains
-- Leaves change colour a little every day: white in winter, green in summer, gold in autumn
+- Leaves change colour a little every day: white in winter, pink blossom in spring, green in summer,
+  gold in autumn
 - Fallen leaves lie in a bell curve around the trunk, in the colour of the season on top,
   turning to soil further down
 - The tree and ground shift slowly against the sky as the moon crosses it
@@ -78,7 +79,7 @@ In `~/.config/illogical-impulse/config.json`, under `background.animation`:
 | Key | Values |
 |---|---|
 | `scene` | `meadow`, `lake`, `giant`, `island` |
-| `tree` | `season`, `gold`, `amber`, `spring`, `summer`, `lateSummer`, `winter`, `thaw`, `pink`, `red`, `silver` |
+| `tree` | `season`, `gold`, `amber`, `spring`, `summer`, `lateSummer`, `winter`, `thaw`, `pink`, `petals`, `red`, `silver` |
 | `speed` | `1` is normal |
 | `weather`, `dayNight` | `true` or `false` |
 
