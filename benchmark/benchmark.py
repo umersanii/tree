@@ -9,6 +9,7 @@ timers. Takes about 25 seconds, or 50 with --compare.
     python3 benchmark/benchmark.py --compare DIR            against another folder with AsciiAnimation.qml
     python3 benchmark/benchmark.py --screen HDMI-A-1        another monitor
     python3 benchmark/benchmark.py --step 50                20 steps per second, as on an empty desktop
+    python3 benchmark/benchmark.py --card 1                 the second graphics card, through Vulkan (0 is the first)
 
 Other programs using the graphics card make the numbers higher and less steady, so
 --compare shows the two versions in turn, scene by scene, within one run.
@@ -96,6 +97,7 @@ def main():
     p.add_argument("--screen", default="", help="monitor name, by default the first one")
     p.add_argument("--step", type=int, default=100, help="milliseconds between steps")
     p.add_argument("--hold", type=int, default=3200, help="milliseconds per scene")
+    p.add_argument("--card", type=int, help="number of the graphics card, by default the one Qt chooses")
     a = p.parse_args()
 
     with tempfile.TemporaryDirectory(prefix="ascii-tree-benchmark-") as tmp:
@@ -111,10 +113,13 @@ def main():
         (tmp / "shell.qml").write_text(SHELL % dict(
             steps=json.dumps(steps), step=a.step, hold=a.hold, screen=json.dumps(a.screen), scene=scene))
         env = dict(os.environ, QSG_RHI_PROFILE="1", QSG_RENDER_TIMING="1",
-                   QT_LOGGING_RULES="qt.scenegraph.time.renderloop=true")
+                   QT_LOGGING_RULES="qt.scenegraph.time.renderloop=true;qt.rhi.general=true")
+        if a.card is not None: # Qt times frames on every card with Vulkan, but not with OpenGL on NVIDIA
+            env.update(QSG_RHI_BACKEND="vulkan", QT_VK_PHYSICAL_DEVICE_INDEX=str(a.card))
         run = subprocess.Popen(["qs", "-p", str(tmp / "shell.qml")], env=env, text=True,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         frames, scene, other = {}, None, []  # scene: version and name
+        cards = {}
         for line in run.stdout:
             if m := re.search(r"STEP (\w) (.+)", line):
                 scene = (m[1], m[2].strip())
@@ -124,6 +129,10 @@ def main():
             elif m := re.search(r"GPU frame time was ([\d.]+)", line):
                 if scene:
                     frames[scene].append((time.time(), float(m[1])))
+            elif m := re.search(r"Physical device (\d+): '([^']+)'", line):
+                cards[int(m[1])] = m[2]
+            elif m := re.search(r"RENDERER: (.+?) VERSION", line):
+                cards[None] = m[1]
             elif re.search("error|warn", line, re.I):
                 other.append(line.strip())
         run.wait()
@@ -131,6 +140,7 @@ def main():
     frames = {k: v for k, v in frames.items() if k[1] != "warm-up"}
     if not any(frames.values()):
         raise SystemExit("No frames were timed.\n" + "\n".join(other[:10]))
+    print(f"Card: {cards.get(a.card, 'unknown')}\n")
     print(f"{'scene':26}{'GPU busy':>10}{'per frame':>12}{'frames/s':>10}")
     for (version, name), seen in frames.items():
         if a.compare:

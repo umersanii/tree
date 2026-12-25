@@ -23,7 +23,8 @@ An animated golden tree made of text characters, for Hyprland with the
 - After the lid was closed or the screen locked, the sky moves on to the present instead
   of jumping there
 - Four scenes: `meadow`, `lake`, `giant`, `island`
-- Draws at 20 fps, or 10 fps when every visible workspace has a window open
+- Adapts to the graphics card: 20 fps on a separate card, 15 fps on one built into the
+  processor, 10 fps when every visible workspace has a window open. On battery 10 and 5 fps
 
 ## Install
 
@@ -105,22 +106,27 @@ the reference in `AsciiAnimation.qml`) to see a change straight away.
 
 ## Benchmark
 
-Share of the graphics card's time the wallpaper takes, before and after the rays and
-shade moved to a small picture of their own:
+Share of the graphics card's time the wallpaper takes at 2560x1600, bloom included:
 
-| Scene | 2560x1600 before | after | 1920x1080 before | after |
-|---|---|---|---|---|
-| Dusk with music | 25.3% | 10.2% | 11.7% | 5.1% |
-| Clear noon | 17.1% | 5.5% | 8.1% | 2.3% |
-| Full moon | 19.8% | 8.1% | 12.7% | 4.5% |
-| Night, no moon | 8.8% | 5.8% | 4.3% | 3.3% |
-| Storm | 33.5% | 12.1% | 10.9% | 5.8% |
-| Snow | 19.5% | 9.0% | 10.6% | 3.4% |
+| Scene | Radeon 680M, 20 fps | 15 fps | 10 fps | RTX 3070 Ti Laptop, 20 fps | 10 fps |
+|---|---|---|---|---|---|
+| Dusk with music | 27.8% | 29.1% | 13.9% | 8.7% | 4.5% |
+| Clear noon | 14.8% | 13.8% | 7.1% | 4.2% | 1.8% |
+| Full moon | 20.2% | 15.9% | 9.6% | 5.9% | 2.3% |
+| Night, no moon | 14.2% | 11.4% | 7.7% | 4.4% | 1.9% |
+| Storm | 26.3% | 19.7% | 12.7% | 7.3% | 3.6% |
+| Snow | 21.3% | 15.2% | 8.3% | 4.4% | 2.9% |
+| Average | 20.8% | 17.5% | 9.9% | 5.8% | 2.8% |
 
-Measured on an RTX 3070 Ti Laptop at 10 steps per second, the pace with windows open; an
-empty desktop runs at 20. Other programs were using the card and its clock speed was not
-fixed, so read these as a comparison and not as exact values.
-The table was measured before the bloom, which adds roughly 1 ms per frame at 2560x1600.
+One run each, both cards in the same laptop, through Vulkan. The Radeon is built into the
+processor. Other programs were using the cards and clock speeds were not fixed, so read
+these as a comparison and not as exact values. An earlier version of this table named the
+wrong card: those numbers most likely came from the Radeon.
+
+On a laptop with two cards the shell draws on the one the screen is connected to. To move
+it to an NVIDIA card, add `//@ pragma Env __NV_PRIME_RENDER_OFFLOAD=1` at the top of
+`shell.qml` and restart Quickshell. That frees the built-in card, but can keep the NVIDIA card
+from switching itself off, which costs battery.
 
 Measure your own (needs Quickshell, about 25 seconds). It draws the scenes underneath
 your wallpaper, so nothing changes on screen:
@@ -128,6 +134,7 @@ your wallpaper, so nothing changes on screen:
 ```fish
 python3 benchmark/benchmark.py
 python3 benchmark/benchmark.py --screen HDMI-A-1 --step 50    # other monitor, 20 steps per second
+python3 benchmark/benchmark.py --card 1                       # second graphics card
 ```
 
 To compare with another version, scene by scene in one run:
