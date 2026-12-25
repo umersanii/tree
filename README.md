@@ -98,10 +98,10 @@ qs -c ii ipc call wallpaper previewReturn 8
 
 ```fish
 cd quickshell/modules/ii/background/shaders
-/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-splashes.frag.qsb ascii-splashes.frag
+/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-cloudbank.frag.qsb ascii-cloudbank.frag
 ```
 
-`ascii-featherlight-soft.frag` holds the light rays and the shade inside the crown, which
+`ascii-cloudbank-soft.frag` holds the light rays and the shade inside the crown, which
 are drawn at a quarter of the resolution. Compile it the same way. The two files share
 their uniforms and helper functions, so change those in both.
 

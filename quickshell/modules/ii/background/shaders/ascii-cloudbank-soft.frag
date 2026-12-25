@@ -1,5 +1,5 @@
 #version 440
-// The blurry parts of the meadow for ascii-splashes.frag, drawn small and stretched there:
+// The blurry parts of the meadow for ascii-cloudbank.frag, drawn small and stretched there:
 // red = light in the air, green = depth inside the tree. Uniforms and helpers are the same in both
 // files; keep them alike.
 //
@@ -7,7 +7,7 @@
 // Every animation frame is a grid of characters stored as a tile in three sprite
 // sheets (glyph index, colour, half-resolution glow). The scene is drawn with the
 // same characters and only in cells the animation leaves open, so it sits behind.
-// Compile: /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-featherlight-soft.frag.qsb ascii-featherlight-soft.frag
+// Compile: /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-cloudbank-soft.frag.qsb ascii-cloudbank-soft.frag
 // Quickshell caches shaders by file name until it restarts: rename this file to see edits.
 
 layout(location = 0) in vec2 qt_TexCoord0;
@@ -289,7 +289,7 @@ float cloudAt(vec2 cell) {
     float n = noise(p * 0.035) * 0.55 + noise(p * 0.085 + 17.0) * 0.3 + noise(p * 0.21 + 41.0) * 0.15;
     float edge = mix(0.78, 0.18, cloud);
     return smoothstep(edge, edge + 0.3, n) * smoothstep(0.0, 0.1, cloud)
-        * (1.0 - 0.75 * smoothstep(0.45, 0.8, cell.y / grid.y));
+        * (1.0 - 0.75 * smoothstep(0.66, 0.96, cell.y / grid.y));
 }
 
 float cloudGlyph(float d) {

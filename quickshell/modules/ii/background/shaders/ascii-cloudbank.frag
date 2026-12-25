@@ -3,7 +3,7 @@
 // Every animation frame is a grid of characters stored as a tile in three sprite
 // sheets (glyph index, colour, half-resolution glow). The scene is drawn with the
 // same characters and only in cells the animation leaves open, so it sits behind.
-// Compile: /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-splashes.frag.qsb ascii-splashes.frag
+// Compile: /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-cloudbank.frag.qsb ascii-cloudbank.frag
 // Quickshell caches shaders by file name until it restarts: rename this file to see edits.
 
 layout(location = 0) in vec2 qt_TexCoord0;
@@ -51,7 +51,7 @@ layout(binding = 1) uniform sampler2D glyphSheet;
 layout(binding = 2) uniform sampler2D colorSheet;
 layout(binding = 3) uniform sampler2D glowSheet;
 layout(binding = 4) uniform sampler2D atlas;
-layout(binding = 5) uniform sampler2D soft; // ascii-featherlight-soft.frag: light in the air, depth inside the tree
+layout(binding = 5) uniform sampler2D soft; // ascii-cloudbank-soft.frag: light in the air, depth inside the tree
 
 // Glyph indices in the atlas
 const float DOT = 0.0;
@@ -242,7 +242,7 @@ float cloudAt(vec2 cell) {
     float n = noise(p * 0.035) * 0.55 + noise(p * 0.085 + 17.0) * 0.3 + noise(p * 0.21 + 41.0) * 0.15;
     float edge = mix(0.78, 0.18, cloud);
     return smoothstep(edge, edge + 0.3, n) * smoothstep(0.0, 0.1, cloud)
-        * (1.0 - 0.75 * smoothstep(0.45, 0.8, cell.y / grid.y));
+        * (1.0 - 0.75 * smoothstep(0.66, 0.96, cell.y / grid.y));
 }
 
 float cloudGlyph(float d) {
