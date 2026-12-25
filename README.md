@@ -17,14 +17,16 @@ An animated golden tree made of text characters, for Hyprland with the
   thin warm line on the horizon
 - Volumetric light: rays pass through the crown and the branches cast shadows
 - Bloom: sun, moon, bright stars, notes and the edge of the crown glow softly
-- Clouds, rain, snow, fog, hail and lightning follow the local weather
+- Clouds, rain, snow, fog, haze, hail and lightning follow the local weather: measured at the
+  nearest airport within 50 km (reports from aviationweather.gov), and where there is no recent
+  report, the [Open-Meteo](https://open-meteo.com) forecast. Neither needs a key
 - Rain lands: drops burst on top of the crown and on the ground, it stays dry under the tree, and fewer leaves fly while it rains
 - Leaves change colour a little every day: white in winter, pink blossom in spring, green in summer,
   gold in autumn
 - Fallen leaves lie in a bell curve around the trunk, in the colour of the season on top,
   turning to soil further down
 - The tree and ground shift slowly against the sky as the moon crosses it
-- Wind follows the local forecast, with random gusts. From about 16 km/h the hanging
+- Wind follows the same reports, with random gusts. From about 16 km/h the hanging
   leaves blow sideways, the crown leans and loose leaves stream away (`meadow` only)
 - While music plays, birds shaped like music notes fly by and flap to the beat, and
   rush off the screen when it stops; the leaves take on the colour of the album art
