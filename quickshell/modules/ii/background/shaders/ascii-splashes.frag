@@ -3,7 +3,7 @@
 // Every animation frame is a grid of characters stored as a tile in three sprite
 // sheets (glyph index, colour, half-resolution glow). The scene is drawn with the
 // same characters and only in cells the animation leaves open, so it sits behind.
-// Compile: /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-bluehour.frag.qsb ascii-bluehour.frag
+// Compile: /usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-splashes.frag.qsb ascii-splashes.frag
 // Quickshell caches shaders by file name until it restarts: rename this file to see edits.
 
 layout(location = 0) in vec2 qt_TexCoord0;
@@ -444,6 +444,70 @@ vec3 nearAt(vec2 c, vec2 size) {
     return none;
 }
 
+// 1 where the tree or the island stands in the way of something falling, for a cell of the screen
+float blocks(vec2 c) {
+    if (c.y < 0.0) return 0.0;
+    if (scene < 0.5) {
+        if (c.y > HORIZON * grid.y - 2.0) return 0.0; // the ground is not above anything
+        c.x = floor(treeX(c + 0.5));
+    }
+    return landAt(c) > 0.0 ? 1.0 : solidNearby(c);
+}
+
+// Is this cell sheltered? Follows the path of a drop back up; a single falling leaf gives no shelter.
+bool sheltered(vec2 c, float lean1) {
+    float hits = 0.0;
+    for (int i = 1; i <= 44; i++) {
+        float up = 2.0 * float(i);
+        if (up > c.y) break;
+        hits += blocks(vec2(floor(c.x + 0.5 + up * lean1), c.y - up));
+        if (hits > 1.5) return true;
+    }
+    return false;
+}
+
+// The raindrop passing a cell. x: rows its head is past the cell, 99 without a drop; yz: which drop
+vec3 dropAt(vec2 c) {
+    float col = floor(c.x + c.y * slant);
+    float k = hash(vec2(col, 3.0));
+    float travel = c.y - fallTime * (28.0 + 14.0 * k) - k * 200.0;
+    vec2 one = vec2(col, floor(travel / 26.0));
+    return vec3(hash(one) < rain * (rain < 0.45 ? 1.6 : 0.55) ? 26.0 - mod(travel, 26.0) : 99.0, one);
+}
+
+// Row of the meadow a drop ends on: among the leaves on top, never down in the soil
+float landingRow(vec2 one) {
+    return floor(HORIZON * grid.y + 0.5 + 3.0 * pow(hash(one + 141.0), 1.5));
+}
+
+// What a cell shows of the drops bursting in and around it: a small crown that opens, then beads.
+//            \   /     .   .
+//    \+/      \./                  drizzle makes only the inner part
+float splashAt(vec2 c, bool ground) {
+    bool heavy = rain >= 0.45;
+    for (int y = 0; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+        int wide = x < 0 ? -x : x;
+        // Only these places around a drop ever show anything
+        if (y == 0 ? wide > 1 : y == 1 ? (wide == 0 || (!heavy && wide == 2)) : (wide != 2 || !heavy)) continue;
+        vec2 at = c + vec2(float(x), float(y)); // where the drop hit
+        vec3 d = dropAt(at);
+        if (d.x > 13.0) continue;
+        float mark = NONE;
+        float side = x > 0 ? BACKSLASH : SLASH;
+        if (y == 0 && d.x < 8.0) mark = wide == 1 ? side : heavy ? (d.x < 4.0 ? PLUS : DOT) : COLON;
+        else if (y == 1 && wide == 2 && d.x >= 4.0 && d.x < 8.0) mark = side;
+        else if (y == 1 && wide == 1 && !heavy && d.x >= 8.0) mark = DOT;
+        else if (y == 2 && d.x >= 8.0) mark = DOT;
+        if (mark == NONE) continue;
+        if (ground) {
+            if (landingRow(d.yz) != at.y) continue;
+        } else if (blocks(at) > 0.5 || blocks(at + vec2(0.0, 1.0)) + blocks(at + vec2(0.0, 2.0)) < 1.5) continue;
+        if (sheltered(at, slant)) continue;
+        return mark;
+    }
+    return NONE;
+}
+
 void main() {
     // Screen position. In the water scenes the sky (g, cell, uv) and the tree (tg, tc)
     // are looked up at mirrored positions, each around its own waterline.
@@ -503,6 +567,21 @@ void main() {
     vec2 sc = floor(toSource(tc + 0.5));
     vec3 tint = texture(colorSheet, sheetUv(sc, grid, frameOf(sc))).rgb;
     float land = landAt(tc);
+
+    // Wet leaves are heavy and stick: the more it rains, the fewer fly. A falling leaf is a bright
+    // one with nothing around it; it fades on its way instead of vanishing at once.
+    float soaked = sqrt(min(1.0, rain * 2.2));
+    if (soaked > 0.0 && here > 0.5 && idx > 11.5 && land == 0.0 && tc.y < horizon && max(tint.r, tint.g) > 0.5) {
+        float stays = smoothstep(0.0, 0.12, noise(tc * vec2(0.045, 0.06) + 150.0) + 0.15 - 0.80 * soaked);
+        if (stays < 1.0 && solidNearby(tc + vec2(1.0, 0.0)) + solidNearby(tc - vec2(1.0, 0.0))
+                + solidNearby(tc + vec2(0.0, 1.0)) + solidNearby(tc - vec2(0.0, 1.0)) < 0.5) {
+            tint *= stays;
+            if (stays < 0.1) {
+                idx = NONE;
+                here = 0.0;
+            }
+        }
+    }
 
     // Letters are leaves; strokes are bark, unless they are as yellow as a leaf
     float leaf = idx < glyphs - 0.5 ? max(step(12.5, idx), step(11.5, idx) * step(0.74 * tint.r, tint.g)) : 0.0;
@@ -703,6 +782,8 @@ void main() {
         volume = mix(vec3(0.92, 0.90, 1.02), vec3(1.06, 1.0, 0.92), smoothstep(0.35, 0.9, v)) * v; // shadows lean blue
     }
 
+    float streak = rain < 0.45 ? 1.0 : 3.0 + step(0.75, rain); // drizzle, rain, downpour
+    vec3 dropTint = mix(vec3(0.54), vec3(0.85, 0.90, 0.95), day);
     vec3 starTint = vec3(-1.0);
     vec2 shift = vec2(0.0);
     if ((open || star) && aboveGround) {
@@ -843,24 +924,28 @@ void main() {
         cell = cell0; // falls through the air, so never mirrored
         float before = idx;
         vec3 tintBefore = tint;
-        float col = floor(cell.x + cell.y * slant);
-        float k = hash(vec2(col, 3.0));
-        float travel = cell.y - fallTime * (28.0 + 14.0 * k) - k * 200.0;
-        float drop = mod(travel, 26.0);
-        float streak = rain < 0.45 ? 1.0 : 3.0 + step(0.75, rain); // drizzle, rain, downpour
-        if (rain > 0.01 && drop > 26.0 - streak && hash(vec2(col, floor(travel / 26.0))) < rain * (rain < 0.45 ? 1.6 : 0.55)) {
-            idx = rain < 0.45 ? COLON : slant > 0.25 ? SLASH : PIPE;
-            tint = mix(vec3(0.54), vec3(0.85, 0.90, 0.95), day) * (rain < 0.45 ? 0.85 : (drop - 25.0 + streak) / (streak + 1.0));
+        if (rain > 0.01) {
+            vec3 d = dropAt(cell);
+            if (d.x < streak && !sheltered(cell, slant)) {
+                idx = rain < 0.45 ? COLON : slant > 0.25 ? SLASH : PIPE;
+                tint = dropTint * (rain < 0.45 ? 0.85 : (streak + 1.0 - d.x) / (streak + 1.0));
+            } else if (!wet) {
+                float burst = splashAt(cell, false);
+                if (burst < NONE) {
+                    idx = burst;
+                    tint = dropTint * 0.9;
+                }
+            }
         }
         float stone = hash(vec2(cell.x, 31.0));
-        travel = floor(cell.y - fallTime * (38.0 + 14.0 * stone) - stone * 200.0);
-        if (hail > 0.01 && mod(travel, 20.0) < 0.5 && hash(vec2(cell.x, floor(travel / 20.0))) < hail * 0.5) {
+        float travel = floor(cell.y - fallTime * (38.0 + 14.0 * stone) - stone * 200.0);
+        if (hail > 0.01 && mod(travel, 20.0) < 0.5 && hash(vec2(cell.x, floor(travel / 20.0))) < hail * 0.5 && !sheltered(cell, 0.0)) {
             idx = stone > 0.5 ? O : ZERO;
             tint = vec3(0.92, 0.95, 1.0);
         }
         float sway = floor(1.5 * sin(fallTime * 0.7 + cell.y * 0.15));
-        col = floor(cell.x + cell.y * slant * 0.6 + sway);
-        k = hash(vec2(col, 11.0));
+        float col = floor(cell.x + cell.y * slant * 0.6 + sway);
+        float k = hash(vec2(col, 11.0));
         travel = floor(cell.y - fallTime * (3.0 + 3.0 * k) - k * 200.0);
         if (snow > 0.01 && mod(travel, 12.0) < 0.5 && hash(vec2(col, floor(travel / 12.0) + 0.5)) < snow * 0.6) {
             idx = k > 0.5 ? STAR : DOT;
@@ -873,7 +958,7 @@ void main() {
             float speed = 24.0 + 22.0 * hash(vec2(lane, 121.0));
             travel = floor(cell.x + fallTime * speed + hash(vec2(lane, 123.0)) * 300.0);
             vec2 one = vec2(lane, floor(travel / 23.0));
-            float many = push * 0.55 * mix(0.12, 1.0, smoothstep(205.0, 110.0, cell.x)) * smoothstep(14.0, 34.0, cell.y);
+            float many = push * 0.55 * (1.0 - 0.7 * soaked) * mix(0.12, 1.0, smoothstep(205.0, 110.0, cell.x)) * smoothstep(14.0, 34.0, cell.y);
             float odds = many - hash(one + 125.0);
             if (mod(travel, 23.0) < 0.5 && odds > 0.0) {
                 idx = 15.0 + floor(hash(one + floor(fallTime * 4.0)) * 11.9); // tumbling
@@ -943,11 +1028,11 @@ void main() {
             size = 1.0;
         }
     } else if (open && !aboveGround) {
-        // Splashes, bouncing hail and settled snow on the ground
+        // Bouncing hail and settled snow on the ground
         float tick = floor(fallTime * 9.0);
         if (scene < 0.5) cell = tc;
         if (cell.y < grid.y * 0.93) {
-            if (hash(cell + tick) < max(rain * 0.07, hail * 0.08)) {
+            if (hash(cell + tick) < hail * 0.08) {
                 idx = hail > 0.3 && hash(cell + tick + 9.0) > 0.5 ? O : hash(cell - tick) > 0.6 ? PLUS : DOT;
                 tint = mix(vec3(0.42), vec3(0.62, 0.66, 0.70), day);
             } else if (hash(cell + 61.0) < snowCover * 0.75) {
@@ -970,6 +1055,19 @@ void main() {
         if (land > 2.6) lying *= 0.35;
         if (snowCover > 0.01 && (!aboveGround || solidNearby(tc + vec2(1.0, 0.0)) + solidNearby(tc - vec2(1.0, 0.0)) > 0.5))
             tint = mix(tint, mix(vec3(0.60, 0.63, 0.70), vec3(0.95, 0.97, 1.0), day), clamp(lying * 1.3, 0.0, 0.95));
+    }
+
+    // Rain on the meadow: each drop falls on to its own spot on the ground and bursts there
+    if (scene < 0.5 && !aboveGround && rain > 0.01) {
+        vec3 d = dropAt(cell0);
+        float burst = NONE;
+        if (d.x < streak && cell0.y < landingRow(d.yz) && !sheltered(cell0, slant)) burst = rain < 0.45 ? COLON : slant > 0.25 ? SLASH : PIPE;
+        else burst = splashAt(cell0, true);
+        if (burst < NONE) {
+            idx = burst;
+            tint = dropTint * 0.85;
+            local = g0 - cell0;
+        }
     }
 
     // --- Water surface ---
@@ -1135,6 +1233,7 @@ void main() {
             float n = float(i);
             float life = fallTime * (0.045 + 0.02 * hash(vec2(n, 41.0))) + hash(vec2(n, 43.0));
             float turn = floor(life);
+            if (hash(vec2(n, turn + 151.0)) < 0.7 * soaked) continue;
             float t = life - turn;
             float s = 2.4 + 1.6 * hash(vec2(n, 45.0));
             float ay = t * (grid.y + 16.0) - 8.0;

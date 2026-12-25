@@ -11,6 +11,7 @@ An animated golden tree made of text characters, for Hyprland with the
 - Volumetric light: rays pass through the crown and the branches cast shadows
 - Bloom: sun, moon, bright stars, notes and the edge of the crown glow softly
 - Clouds, rain, snow, fog, hail and lightning follow the local weather
+- Rain lands: drops burst on top of the crown and on the ground, it stays dry under the tree, and fewer leaves fly while it rains
 - Leaves change colour a little every day: white in winter, green in summer, gold in autumn
 - Fallen leaves lie in a bell curve around the trunk, in the colour of the season on top,
   turning to soil further down
@@ -90,7 +91,7 @@ qs -c ii ipc call wallpaper previewReturn 8
 
 ```fish
 cd quickshell/modules/ii/background/shaders
-/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-bluehour.frag.qsb ascii-bluehour.frag
+/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o ascii-splashes.frag.qsb ascii-splashes.frag
 ```
 
 `ascii-featherlight-soft.frag` holds the light rays and the shade inside the crown, which
