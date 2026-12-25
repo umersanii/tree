@@ -3,7 +3,7 @@
 An animated golden tree made of text characters, for Hyprland with the
 [illogical-impulse](https://github.com/end-4/dots-hyprland) Quickshell desktop.
 
-![The tree through a day and the four seasons, with birds shaped like music notes](preview.gif)
+![The tree through a day and the four seasons: blue hour, sunrise, birds shaped like music notes, a rain shower, sunset and a moonlit night](preview.gif)
 
 - The sun and moon follow the local time, with the real moon phase
 - Blue hour: about 25 minutes before sunrise and after sunset the sky turns deep blue, with a
