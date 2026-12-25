@@ -5,6 +5,13 @@ An animated golden tree made of text characters, for Hyprland with the
 
 ![The tree through a day and the four seasons: blue hour, sunrise, birds shaped like music notes, a rain shower, sunset and a moonlit night](preview.gif)
 
+| | |
+|:-:|:-:|
+| [![Blue hour, autumn](snapshots/blue-hour.jpg)](snapshots/blue-hour.jpg)<br>Blue hour, autumn | [![Sunrise, autumn](snapshots/sunrise.jpg)](snapshots/sunrise.jpg)<br>Sunrise, autumn |
+| [![Music playing, spring](snapshots/music.jpg)](snapshots/music.jpg)<br>Music playing, spring | [![Rain, summer](snapshots/rain.jpg)](snapshots/rain.jpg)<br>Rain, summer |
+| [![Thunderstorm, summer](snapshots/storm.jpg)](snapshots/storm.jpg)<br>Thunderstorm, summer | [![Snow, winter](snapshots/snow.jpg)](snapshots/snow.jpg)<br>Snow, winter |
+| [![Sunset, early summer](snapshots/sunset.jpg)](snapshots/sunset.jpg)<br>Sunset, early summer | [![Moonlight, winter](snapshots/moonlight.jpg)](snapshots/moonlight.jpg)<br>Moonlight, winter |
+
 - The sun and moon follow the local time, with the real moon phase
 - Blue hour: about 25 minutes before sunrise and after sunset the sky turns deep blue, with a
   thin warm line on the horizon
